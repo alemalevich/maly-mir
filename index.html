@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v18.2</title>
+<title>Маленький 3D-мир v18.3</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -11,9 +11,9 @@
   #help{position:absolute;top:14px;left:14px;padding:10px 13px;border-radius:12px;background:#102b3c99;font-size:13px;line-height:1.5}
   #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
   #status{position:absolute;right:14px;top:14px;background:#102b3c99;padding:8px 11px;border-radius:10px;font-size:12px}
-  #camToggle{position:fixed;right:14px;top:105px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
+  #camToggle{position:fixed;right:14px;top:162px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
   #camToggle:hover{background:#183d54ee}
-  #punchBtn{position:fixed;right:14px;top:148px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#2b1620dd;color:#ff9a8b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
+  #punchBtn{position:fixed;right:14px;top:205px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#2b1620dd;color:#ff9a8b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
   #punchBtn:hover{background:#421e2fee}
   #punchBtn:active{transform:scale(0.97)}
   #mobile{display:none;position:fixed;inset:0;pointer-events:none}
@@ -37,8 +37,6 @@
   #hpHud{position:fixed;right:14px;top:102px;width:154px;padding:7px 11px;border-radius:11px;background:#102b3cdd;color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #0008}
   #hpBarWrap{margin-top:5px;height:8px;border-radius:5px;background:#091720;overflow:hidden}
   #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#e74c3c,#2ecc71);transition:width .15s}
-  #camToggle{top:162px}
-  #punchBtn{top:205px}
   #damageFlash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,#c0392b99 100%);opacity:0;transition:opacity .15s;z-index:4}
   #deathScreen{display:none;position:fixed;inset:0;background:#1a0608cc;color:#fff;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:9}
   #deathScreen h2{margin:0 0 8px;font-size:32px;color:#ff7675;letter-spacing:1px}
@@ -50,8 +48,8 @@
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v18.2</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
- <div id="status">v18.2 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v18.3</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
+ <div id="status">v18.3 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
 <button id="punchBtn" type="button">Удар рукой (F)</button>
@@ -71,7 +69,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v18.2';
+const APP_VERSION = 'v18.3';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -1236,7 +1234,7 @@ const pedPresets = [
 
 const pedestrians = [];
 const PED_COUNT = 14;
-const PED_DESPAWN_DIST = 44; // Исчезают при отходе игрока дальше 44 м для оптимизации
+const PED_DESPAWN_DIST = 44;
 
 function makeReactionSprite() {
   const canvas = document.createElement('canvas');
@@ -1398,7 +1396,7 @@ function initPedestrians() {
       currentNode: spawnNode.id,
       prevNode: -1,
       targetNode: -1,
-      state: 'WALK', // 'WALK' | 'IDLE' | 'AVOID' | 'HURT' | 'DEAD'
+      state: 'WALK',
       stateTimer: 8 + Math.random() * 14,
       reactionTimer: 0,
       goalTag: i % 4 === 0 ? 'club' : 'stroll',
@@ -1474,7 +1472,6 @@ function applyPunchHit() {
   spawnBlood(bestPed.pos.x, 1.4, bestPed.pos.z, -Math.sin(player.yaw), -Math.cos(player.yaw), 5);
 
   if (bestPed.hp > 0) {
-    // Живой отклик на удар: отшатывание, поворот на игрока, мимика/наклон и фраза
     bestPed.state = 'HURT';
     bestPed.stateTimer = 1.15;
     bestPed.velX = kbX * 4.2;
@@ -1483,7 +1480,6 @@ function applyPunchHit() {
     bestPed.model.head.rotation.x = 0.25;
     setReactionText(bestPed, hurtPhrases[Math.floor(Math.random() * hurtPhrases.length)]);
   } else {
-    // Смерть: запуск физико-процедурного ragdoll
     bestPed.state = 'DEAD'; makePool(bestPed);
     bestPed.reaction.sprite.visible = false;
     bestPed.velX = kbX * 6.4;
@@ -1701,7 +1697,6 @@ function updateRagdoll(ped, dt) {
   const rd = ped.ragdoll;
   if (!rd) return;
 
-  // Гравитация и горизонтальное скольжение
   ped.velY -= 16.5 * dt;
   const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
   const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
@@ -1722,7 +1717,6 @@ function updateRagdoll(ped, dt) {
     ped.velZ *= Math.pow(0.08, dt);
   }
 
-  // Заваливание корпуса на землю и свободное свисание конечностей
   if (rd.fallAxis === 'x') {
     ped.model.rig.rotation.x = THREE.MathUtils.lerp(ped.model.rig.rotation.x, rd.targetFall, Math.min(1, dt * 8.5));
   } else {
@@ -1752,7 +1746,6 @@ function updatePedestrians(dt, elapsed) {
     const ped = pedestrians[i];
     const distToPlayer = Math.hypot(ped.pos.x - player.pos.x, ped.pos.z - player.pos.z);
 
-    // Оптимизация: когда игрок отходит дальше PED_DESPAWN_DIST, пешеход скрывается и при возможности тихо переносится в скрытый узел
     if (distToPlayer > PED_DESPAWN_DIST) {
       if (ped.state === 'DEAD') {
         respawnPedestrianHidden(ped, player.pos, player.yaw);
@@ -1771,7 +1764,6 @@ function updatePedestrians(dt, elapsed) {
       ped.model.rig.visible = true;
     }
 
-    // Таймер облачка реакции над головой
     if (ped.reaction.sprite.visible) {
       ped.reactionTimer -= dt;
       if (ped.reactionTimer <= 0) {
@@ -1795,7 +1787,6 @@ function updatePedestrians(dt, elapsed) {
     let dirZ = 0;
 
     if (ped.state === 'HURT') {
-      // Отбрасывание и восстановление после удара
       const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
       const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
       if (!collidesAt(nextX, ped.pos.z, 0.28)) ped.pos.x = nextX;
@@ -2014,7 +2005,9 @@ scene.add(shopClerk);
 
 // --- модели оружия: в руках (1-е лицо) и у персонажа (3-е лицо) ---
 function makeGun(type) {
-  const w = WEAPONS[type], g = new THREE.Group();
+  const w = WEAPONS[type];
+  if (!w) return null;
+  const g = new THREE.Group();
   const dark = mat(0x1a1c20, 0.5, 0.6), wood = mat(0x4a3320, 0.8, 0.1);
   const add = (sx, sy, sz, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m || dark); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
   add(0.06, 0.08, w.len, 0, 0, -w.len / 2);
@@ -2053,10 +2046,16 @@ function updateWHud() {
 }
 function equip(t) {
   if (inv.current) inv.last = inv.current;
-  inv.current = t;
+  inv.current = t || null;
   fpGun.clear(); tpGun.clear();
-  if (t) { fpGun.add(makeGun(t)); tpGun.add(makeGun(t)); }
+  if (inv.current) {
+    const fp = makeGun(inv.current);
+    const tp = makeGun(inv.current);
+    if (fp) fpGun.add(fp);
+    if (tp) tpGun.add(tp);
+  }
   updateWHud();
+  netWeapon();
 }
 function renderPanel() {
   const shop = panelMode === 'shop';
@@ -2648,19 +2647,18 @@ function updateExtra(dt) {
 
 
 // =========================================================
-// 14. ОНЛАЙН С ДРУЗЬЯМИ (v17): игроки, выстрелы, взрывы. Пешеходы — локальные.
+// 14. ОНЛАЙН С ДРУЗЬЯМИ (v18.3): игроки, одежда, оружие в руке, выстрелы, взрывы
 // =========================================================
 const remotes = new Map();
 let ws = null, myId = null, netSendT = 0;
 const roomName = (new URLSearchParams(location.search).get('room') || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
 let myName = '';
 try { myName = localStorage.getItem('pname') || ''; } catch (e) {}
-function askName() { // имя спрашиваем только когда реально подключаемся к серверу
+function askName() {
   if (myName) return;
   myName = (window.prompt('Твоё имя для игры с друзьями:', 'Игрок') || 'Игрок').slice(0, 16);
   try { localStorage.setItem('pname', myName); } catch (e) {}
 }
-// Адрес сервера для запуска файла без сайта (с телефона). Пусто = офлайн-режим. Пример: 'wss://maly-mir.onrender.com'
 const SERVER_URL = '';
 function serverUrl() {
   if (SERVER_URL) return SERVER_URL;
@@ -2688,51 +2686,118 @@ function drawRemoteLabel(sp, hp) {
   g.fillRect(bx, by, bw * ratio, bh);
   sp.material.map.needsUpdate = true;
 }
-function addRemote(id, name, hp = 100, dead = false) {
+
+function setRemoteWeapon(r, weaponType) {
+  const w = weaponType && WEAPONS[weaponType] ? weaponType : null;
+  if (r.weapon === w && r.tpGun.children.length === (w ? 1 : 0)) return;
+  r.weapon = w;
+  r.tpGun.clear();
+  if (w) {
+    const gunMesh = makeGun(w);
+    if (gunMesh) r.tpGun.add(gunMesh);
+  }
+  r.tpGun.visible = !!w;
+}
+
+function addRemote(id, name, hp = 100, dead = false, outfit = null, weapon = null) {
   if (remotes.has(id)) return;
   const m = buildCJModel();
   const label = nameSprite(name, hp);
   m.rig.add(label);
-  m.rig.visible = false; scene.add(m.rig);
-  remotes.set(id, { m, label, id, name, hp, dead, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, pu: 0, seen: false, cyc: 0 });
+
+  const remoteTpGun = new THREE.Group();
+  m.rightArm.add(remoteTpGun);
+  remoteTpGun.position.set(0, -0.68, 0);
+  remoteTpGun.rotation.x = -Math.PI / 2;
+  remoteTpGun.visible = false;
+
+  if (outfit && typeof applyOutfit === 'function') {
+    applyOutfit(m, outfit);
+  }
+
+  m.rig.visible = false;
+  scene.add(m.rig);
+  const remoteObj = {
+    m,
+    label,
+    tpGun: remoteTpGun,
+    id,
+    name,
+    hp,
+    dead,
+    weapon: null,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    tx: 0,
+    tz: 0,
+    tyaw: 0,
+    pu: 0,
+    seen: false,
+    cyc: 0
+  };
+  setRemoteWeapon(remoteObj, weapon);
+  remotes.set(id, remoteObj);
   updateOnline();
 }
 function removeRemote(id) {
   const r = remotes.get(id); if (!r) return;
   scene.remove(r.m.rig); remotes.delete(id); updateOnline();
 }
-function updateOnline() { statusEl.textContent = 'v18.2 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+function updateOnline() { statusEl.textContent = 'v18.3 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
 const statusEl = document.querySelector('#status');
 
 function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function netShot(t) { netSend({ t: 'shot', w: t, x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2) }); }
 function netBoom(p) { netSend({ t: 'boom', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) }); }
 function netHit(targetId, dmg, dx = 0, dz = 0) { netSend({ t: 'hit', target: targetId, dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2) }); }
+function netWeapon() { netSend({ t: 'weapon', w: inv.current || null }); }
 
 function connect() {
   const url = serverUrl();
-  if (!url) { statusEl.textContent = 'v18.2 · Офлайн (без друзей)'; return; }
+  if (!url) { statusEl.textContent = 'v18.3 · Офлайн (без друзей)'; return; }
   askName();
-  try { ws = new WebSocket(url); } catch (err) { statusEl.textContent = 'v18.2 · Неверный адрес сервера'; return; }
-  ws.onopen = () => netSend({ t: 'join', room: roomName, name: myName });
+  try { ws = new WebSocket(url); } catch (err) { statusEl.textContent = 'v18.3 · Неверный адрес сервера'; return; }
+  ws.onopen = () => {
+    const currentOutfit = (typeof wardrobe !== 'undefined' && wardrobe.equipped)
+      ? { shirt: wardrobe.equipped.shirt, pants: wardrobe.equipped.pants, acc: [...wardrobe.equipped.acc] }
+      : { shirt: 'shirt0', pants: 'pants0', acc: [] };
+    netSend({
+      t: 'join',
+      room: roomName,
+      name: myName,
+      outfit: currentOutfit,
+      weapon: inv.current || null
+    });
+  };
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
     if (m.t === 'welcome') {
       myId = m.id;
       if (typeof m.hp === 'number') { player.hp = m.hp; updateHpHud(); }
       if (m.spawn) { player.pos.set(m.spawn.x, 0, m.spawn.z); }
-      m.players.forEach(p => addRemote(p.id, p.name, p.hp ?? 100, !!p.dead));
+      m.players.forEach(p => addRemote(p.id, p.name, p.hp ?? 100, !!p.dead, p.outfit || null, p.weapon || null));
       updateOnline();
     }
     else if (m.t === 'full') statusEl.textContent = 'Комната заполнена (макс. 8)';
-    else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead);
+    else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead, m.outfit || null, m.weapon || null);
     else if (m.t === 'leave') removeRemote(m.id);
+    else if (m.t === 'outfit') {
+      const r = remotes.get(m.id); if (!r || !m.outfit) return;
+      if (typeof applyOutfit === 'function') applyOutfit(r.m, m.outfit);
+    }
+    else if (m.t === 'weapon') {
+      const r = remotes.get(m.id); if (!r) return;
+      setRemoteWeapon(r, m.w || null);
+    }
     else if (m.t === 's') {
       const r = remotes.get(m.id); if (!r) return;
       r.tx = m.x; r.tz = m.z; r.tyaw = m.y; r.pu = m.p;
       if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = true; if (r.dead) { r.m.rig.rotation.z = Math.PI * 0.48; r.m.rig.position.y = 0.26; } }
     } else if (m.t === 'shot') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
+      const r = remotes.get(m.id);
+      if (r && m.w) setRemoteWeapon(r, m.w);
       if (w) shotSound(w.vol * Math.max(0, 1 - d / 45), w.dur);
     } else if (m.t === 'boom') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
@@ -2770,14 +2835,13 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.2 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.3 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
 }
-connect();
 
 function netTick(dt) {
   netSendT -= dt;
   if (netSendT <= 0) {
-    netSendT = 0.066; // ~15 раз в секунду
+    netSendT = 0.066;
     netSend({ t: 's', x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), y: +player.modelYaw.toFixed(2), p: punchAnimTimer > 0 ? 1 : 0 });
   }
   const k = Math.min(1, dt * 12);
@@ -2796,7 +2860,11 @@ function netTick(dt) {
       for (const l of [r.m.leftLeg, r.m.rightLeg, r.m.leftArm, r.m.rightArm]) l.rotation.x *= 0.8;
       rig.position.y *= 0.8;
     }
-    if (r.pu) r.m.rightArm.rotation.x = -1.4;
+    if (r.weapon) {
+      r.m.rightArm.rotation.x = 1.45;
+    } else if (r.pu) {
+      r.m.rightArm.rotation.x = -1.4;
+    }
   }
 }
 
@@ -2804,7 +2872,7 @@ function netTick(dt) {
 // =========================================================
 // 15. МАГАЗИН ОДЕЖДЫ (v18.3): уникальные фасоны, принты, аксессуары и примерка перед покупкой
 // =========================================================
-const CLOTHES_X = -12, CLOTHES_Z = 5.6; // позиция маркера (тротуар слева от центра)
+const CLOTHES_X = -12, CLOTHES_Z = 5.6;
 
 function makePrintTexture(kind) {
   const c = document.createElement('canvas');
@@ -2912,6 +2980,40 @@ const wardrobe = {
   equipped: { shirt: 'shirt0', pants: 'pants0', acc: [] }
 };
 
+function loadWardrobeStorage() {
+  try {
+    const raw = localStorage.getItem('wardrobe_v1');
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && typeof saved.owned === 'object') {
+      Object.assign(wardrobe.owned, saved.owned);
+    }
+    if (saved && saved.equipped) {
+      if (CLOTHES.shirt.some(i => i.id === saved.equipped.shirt) && wardrobe.owned[saved.equipped.shirt]) {
+        wardrobe.equipped.shirt = saved.equipped.shirt;
+      }
+      if (CLOTHES.pants.some(i => i.id === saved.equipped.pants) && wardrobe.owned[saved.equipped.pants]) {
+        wardrobe.equipped.pants = saved.equipped.pants;
+      }
+      if (Array.isArray(saved.equipped.acc)) {
+        wardrobe.equipped.acc = saved.equipped.acc.filter(slot => {
+          const item = CLOTHES.acc.find(a => a.slot === slot);
+          return item && wardrobe.owned[item.id];
+        });
+      }
+    }
+  } catch (e) {}
+}
+
+function saveWardrobeStorage() {
+  try {
+    localStorage.setItem('wardrobe_v1', JSON.stringify({
+      owned: wardrobe.owned,
+      equipped: wardrobe.equipped
+    }));
+  } catch (e) {}
+}
+
 let previewOutfit = null;
 
 function cloneOutfit(o) {
@@ -2977,7 +3079,14 @@ function applyOutfit(model, outfit) {
   });
 }
 
-function netOutfit() { /* синхронизацию одежды добавим позже */ }
+function netOutfit() {
+  saveWardrobeStorage();
+  netSend({ t: 'outfit', outfit: cloneOutfit(wardrobe.equipped) });
+}
+
+loadWardrobeStorage();
+applyOutfit(cj, wardrobe.equipped);
+connect();
 
 const clothesMarker = makeQuestMarker(new THREE.Vector3(CLOTHES_X, 0, CLOTHES_Z), 0xc77dff, 'ОДЕЖДА');
 clothesMarker.visible = true;
@@ -3174,10 +3283,9 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter' || e.code === 'NumpadEnter' || (dlgOn && e.code === 'Digit1')) target = cineOn ? cineButton : nextBtn;
   else if (declineOn && (e.code === 'Digit2' || e.code === 'KeyN' || e.code === 'Escape')) target = declineBtn;
   if (!target) return;
-  e.preventDefault(); e.stopImmediatePropagation(); // не даём Enter повторно нажать сфокусированную кнопку
+  e.preventDefault(); e.stopImmediatePropagation();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   target.click();
-  // после закрытия возвращаем управление мышью (на ПК)
   if (!dialogueOpen && !cinematic && !wardrobeOpen && matchMedia('(pointer:fine)').matches && wpanel.style.display !== 'block') {
     try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
   }
@@ -3277,8 +3385,8 @@ function animate() {
     let safeDist = horizDist;
     for (let d = 0.5; d <= horizDist; d += 0.25) {
       if (collidesAt(_pivot.x + dirX * d, _pivot.z + dirZ * d, 0.25) ||
-          Math.abs(_pivot.x + dirX * d) > 49.2 ||
-          Math.abs(_pivot.z + dirZ * d) > 49.2) {
+          Math.abs(_pivot.x + dirX * d) > 49.1 ||
+          Math.abs(_pivot.z + dirZ * d) > 49.1) {
         safeDist = Math.max(0.6, d - 0.3);
         break;
       }
@@ -3286,66 +3394,81 @@ function animate() {
 
     camera.position.set(
       _pivot.x + dirX * safeDist,
-      THREE.MathUtils.clamp(_pivot.y + vertOffset, 0.45, 7.5),
+      Math.max(0.55, _pivot.y + vertOffset),
       _pivot.z + dirZ * safeDist
     );
-    _lookTarget.set(_pivot.x - dirX * 0.6, _pivot.y + 0.1, _pivot.z - dirZ * 0.6);
+    _lookTarget.set(
+      player.pos.x - dirX * 2.2,
+      1.35 - Math.sin(player.pitch) * 1.4,
+      player.pos.z - dirZ * 2.2
+    );
     camera.lookAt(_lookTarget);
   }
-
-  for (let i = 0; i < clubLights.length; i++) {
-    clubLights[i].intensity = 2.2 + Math.sin(elapsed * 2.6 + i * 1.4) * 0.35;
-  }
-
-  const dist = Math.hypot(player.pos.x - npc.position.x, player.pos.z - npc.position.z);
-  const clubDist = Math.hypot(player.pos.x - clubManager.position.x, player.pos.z - clubManager.position.z);
-  nearNPC = dist < 3.2;
-  nearClubNPC = clubDist < 3.2;
-  nearShop = Math.hypot(player.pos.x - shopClerk.position.x, player.pos.z - shopClerk.position.z) < 3.2;
-  if (!dialogueOpen) { nearTalk = (nearShop || nearClubNPC || nearNPC) ? null : findTalkPed(); activeContact = nearShop ? 'shop' : (nearClubNPC ? 'club' : (nearTalk ? 'ped' : 'carl')); }
-  prompt.textContent = nearShop ? 'Нажми E / коснись, чтобы зайти в Ammu-Nation' : (nearTalk ? 'Нажми E, чтобы заговорить с прохожим' : 'Нажми E / коснись, чтобы поговорить');
-  if (!dialogueOpen) prompt.style.display = (nearNPC || nearClubNPC || nearShop || nearTalk) ? 'block' : 'none';
-  if (nearNPC) {
-    _npcLook.set(player.pos.x, npc.position.y, player.pos.z);
-    npc.lookAt(_npcLook);
-  }
-  if (nearClubNPC) {
-    _npcLook.set(player.pos.x, clubManager.position.y, player.pos.z);
-    clubManager.lookAt(_npcLook);
-  }
-
-  marker.rotation.z += dt * 0.8;
-  markerA.rotation.y += dt * 0.8;
-  markerB.rotation.y += dt * 0.8;
-  clubMarker.rotation.y += dt * 0.8;
-
-  if (!cinematic && missionStage === 1 && Math.hypot(player.pos.x - pointA.x, player.pos.z - pointA.z) < 2.2) {
-    missionStage = 2;
-    updateMissionHud();
-    showCutscene('Первая точка отмечена', 'Ты добрался до первой точки. Теперь направляйся ко второй — она отмечена голубым маркером.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
-  }
-  if (!cinematic && missionStage === 2 && Math.hypot(player.pos.x - pointB.x, player.pos.z - pointB.z) < 2.2) {
-    missionStage = 3;
-    updateMissionHud();
-    showCutscene('Вторая точка проверена', 'Обе точки обойдены. Теперь возвращайся к Карлу — он ждёт на тротуаре у перекрёстка.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
-  }
-  if (!cinematic && missionStage === 5 && Math.hypot(player.pos.x - clubCheckPoint.x, player.pos.z - clubCheckPoint.z) < 2.2) {
-    missionStage = 6;
-    updateMissionHud();
-    showCutscene('Оборудование проверено', 'DJ-пульт и свет на сцене PULSE LOUNGE работают чисто. Возвращайся к управляющему у входа.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
-  }
-
-  if (cinematic && !player.thirdPerson) {
-    camera.position.y = 1.72;
-    camera.rotation.x *= 0.96;
-  }
-  netTick(dt);
-  updateWardrobe(dt);
   if (damageFlashT > 0) {
-    damageFlashT = Math.max(0, damageFlashT - dt);
+    damageFlashT -= dt;
     if (damageFlashT <= 0) damageFlashEl.style.opacity = '0';
   }
   applyShake();
+  updateWardrobe(dt);
+  netTick(dt);
+
+  const distCarl = Math.hypot(player.pos.x - npc.position.x, player.pos.z - npc.position.z);
+  const distClubNpc = Math.hypot(player.pos.x - clubManager.position.x, player.pos.z - clubManager.position.z);
+  const distShop = Math.hypot(player.pos.x - shopClerk.position.x, player.pos.z - shopClerk.position.z);
+  nearNPC = distCarl < 2.8;
+  nearClubNPC = distClubNpc < 2.8;
+  nearShop = distShop < 2.8;
+  nearTalk = (!nearNPC && !nearClubNPC && !nearShop && !dialogueOpen && !cinematic && !player.dead) ? findTalkPed() : null;
+
+  if (!dialogueOpen && !cinematic && !player.dead) {
+    if (nearNPC) {
+      activeContact = 'carl';
+      prompt.style.display = 'block';
+      prompt.textContent = 'Нажми E / коснись, чтобы поговорить с Карлом';
+    } else if (nearClubNPC) {
+      activeContact = 'club';
+      prompt.style.display = 'block';
+      prompt.textContent = 'Нажми E / коснись, чтобы поговорить с управляющим';
+    } else if (nearShop) {
+      activeContact = 'shop';
+      prompt.style.display = 'block';
+      prompt.textContent = 'Нажми E / коснись — Ammu-Nation';
+    } else if (nearTalk) {
+      activeContact = 'ped';
+      prompt.style.display = 'block';
+      prompt.textContent = 'Нажми E / коснись — заговорить';
+    } else {
+      prompt.style.display = 'none';
+    }
+  } else {
+    prompt.style.display = 'none';
+  }
+
+  _npcLook.set(player.pos.x, 0, player.pos.z);
+  npc.lookAt(_npcLook);
+  clubManager.lookAt(_npcLook);
+  shopClerk.lookAt(_npcLook);
+
+  if (missionStage === 1 && Math.hypot(player.pos.x - pointA.x, player.pos.z - pointA.z) < 1.8) {
+    missionStage = 2;
+    updateMissionHud();
+  }
+  if (missionStage === 2 && Math.hypot(player.pos.x - pointB.x, player.pos.z - pointB.z) < 1.8) {
+    missionStage = 3;
+    updateMissionHud();
+  }
+  if (missionStage === 5 && Math.hypot(player.pos.x - clubCheckPoint.x, player.pos.z - clubCheckPoint.z) < 2.2) {
+    missionStage = 6;
+    updateMissionHud();
+  }
+
+  markerA.rotation.y += dt * 1.1;
+  markerB.rotation.y += dt * 1.1;
+  clubMarker.rotation.y += dt * 1.1;
+  for (let i = 0; i < clubLights.length; i++) {
+    clubLights[i].intensity = 2.0 + Math.sin(elapsed * 3.2 + i * 1.6) * 0.45;
+  }
+
   renderer.render(scene, camera);
 }
 animate();
