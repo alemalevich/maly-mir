@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v18</title>
+<title>Маленький 3D-мир v18.1</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -39,8 +39,8 @@
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v18</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
- <div id="status">v18 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v18.1</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
+ <div id="status">v18.1 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
 <button id="punchBtn" type="button">Удар рукой (F)</button>
@@ -57,7 +57,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v18.1';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -706,6 +706,7 @@ function updateMissionHud() {
 }
 
 function showCutscene(title, description, tag = 'ЗАДАНИЕ') {
+  if (document.exitPointerLock) document.exitPointerLock();
   cinematic = true;
   cineTitle.textContent = title;
   cineText.textContent = description;
@@ -747,6 +748,7 @@ function beginMissionTwo() {
 }
 
 function openDialogue() {
+  if (document.exitPointerLock) document.exitPointerLock();
   if (activeContact === 'shop') { openPanel('shop'); return; }
   if (activeContact === 'ped') { openPedTalk(); return; }
   dialogueOpen = true;
@@ -2413,7 +2415,7 @@ function removeRemote(id) {
   const r = remotes.get(id); if (!r) return;
   scene.remove(r.m.rig); remotes.delete(id); updateOnline();
 }
-function updateOnline() { statusEl.textContent = 'v18 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+function updateOnline() { statusEl.textContent = 'v18.1 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
 const statusEl = document.querySelector('#status');
 
 function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -2443,7 +2445,7 @@ function connect() {
       if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.1 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
 }
 connect();
 
@@ -2576,6 +2578,32 @@ function updateWardrobe(dt) {
   if (d > 2.6) wardrobeArmed = true; // повторный вход — только после того, как отошёл от маркера
   else if (d < 1.0 && wardrobeArmed && !wardrobeOpen && !cinematic && !dialogueOpen) openWardrobe();
 }
+
+
+// =========================================================
+// 16. КЛАВИШИ В ДИАЛОГАХ (v18.1): Enter — основной ответ, Esc / 2 / N — второй вариант
+// =========================================================
+const keyStyle = document.createElement('style');
+keyStyle.textContent = `@media (pointer:fine){#nextLine::after,#cineButton::after{content:" [Enter]";font-weight:normal;font-size:11px;opacity:.65}#declineMission::after{content:" [Esc]";font-size:11px;opacity:.65}}`;
+document.head.appendChild(keyStyle);
+addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  const cineOn = cine.style.display === 'flex' || cine.style.display === 'block';
+  const dlgOn = dialogue.style.display === 'block';
+  if (!cineOn && !dlgOn) return;
+  const declineOn = dlgOn && declineBtn.style.display !== 'none';
+  let target = null;
+  if (e.code === 'Enter' || e.code === 'NumpadEnter' || (dlgOn && e.code === 'Digit1')) target = cineOn ? cineButton : nextBtn;
+  else if (declineOn && (e.code === 'Digit2' || e.code === 'KeyN' || e.code === 'Escape')) target = declineBtn;
+  if (!target) return;
+  e.preventDefault(); e.stopImmediatePropagation(); // не даём Enter повторно нажать сфокусированную кнопку
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  target.click();
+  // после закрытия возвращаем управление мышью (на ПК)
+  if (!dialogueOpen && !cinematic && !wardrobeOpen && matchMedia('(pointer:fine)').matches && wpanel.style.display !== 'block') {
+    try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
+  }
+}, true);
 
 const _moveVec = new THREE.Vector3();
 const _forward = new THREE.Vector3();
