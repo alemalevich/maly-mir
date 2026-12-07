@@ -392,11 +392,50 @@ function buildCJModel() {
   addMesh(upperBody, new THREE.BoxGeometry(0.56, 0.1, 0.31), cjBelt, 0, 0.04, 0);
   addMesh(upperBody, new THREE.BoxGeometry(0.11, 0.08, 0.03), cjBuckle, 0, 0.04, -0.16);
 
-  addMesh(upperBody, new THREE.BoxGeometry(0.62, 0.68, 0.32), cjSinglet, 0, 0.42, 0);
-  addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin, -0.26, 0.69, 0);
-  addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin,  0.26, 0.69, 0);
-  addMesh(upperBody, new THREE.BoxGeometry(0.24, 0.14, 0.03), cjSkin, 0, 0.69, -0.155);
-  addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.12, 0.03), cjSkin, 0, 0.7,   0.155);
+  const torsoMesh = addMesh(upperBody, new THREE.BoxGeometry(0.62, 0.68, 0.32), cjSinglet, 0, 0.42, 0);
+  const chestPrintMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.42),
+    new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.75, depthWrite: false })
+  );
+  chestPrintMesh.position.set(0, 0.44, -0.164);
+  chestPrintMesh.rotation.y = Math.PI;
+  chestPrintMesh.visible = false;
+  upperBody.add(chestPrintMesh);
+
+  const neckSkinL = addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin, -0.26, 0.69, 0);
+  const neckSkinR = addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin,  0.26, 0.69, 0);
+  const neckSkinF = addMesh(upperBody, new THREE.BoxGeometry(0.24, 0.14, 0.03), cjSkin, 0, 0.69, -0.155);
+  const neckSkinB = addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.12, 0.03), cjSkin, 0, 0.7,   0.155);
+  const singletCutouts = [neckSkinL, neckSkinR, neckSkinF, neckSkinB];
+
+  // Уникальные 3D-фасоны верха
+  const shirtExtras = { hoodie: [], jacket: [], varsity: [] };
+
+  // Худи с капюшоном, карманом-кенгуру и шнурками
+  const hoodBack = addMesh(upperBody, new THREE.BoxGeometry(0.42, 0.28, 0.22), cjSinglet, 0, 0.71, 0.2);
+  const hoodCollar = addMesh(upperBody, new THREE.BoxGeometry(0.46, 0.11, 0.37), cjSinglet, 0, 0.76, 0.02);
+  const kangarooPocket = addMesh(upperBody, new THREE.BoxGeometry(0.38, 0.21, 0.05), mat(0x1f2229, 0.9), 0, 0.24, -0.17);
+  const drawStringL = addMesh(upperBody, new THREE.BoxGeometry(0.025, 0.18, 0.025), mat(0xf4f4f0, 0.8), -0.07, 0.61, -0.175);
+  const drawStringR = addMesh(upperBody, new THREE.BoxGeometry(0.025, 0.18, 0.025), mat(0xf4f4f0, 0.8),  0.07, 0.61, -0.175);
+  shirtExtras.hoodie.push(hoodBack, hoodCollar, kangarooPocket, drawStringL, drawStringR);
+
+  // Косуха: лацканы, белая футболка внутри, молния и ремень снизу
+  const innerTee = addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.56, 0.04), mat(0xf2f2ee, 0.85), 0, 0.45, -0.152);
+  const lapelL = addMesh(upperBody, new THREE.BoxGeometry(0.13, 0.26, 0.05), mat(0x141518, 0.45, 0.25), -0.14, 0.61, -0.165);
+  lapelL.rotation.z = -0.22;
+  const lapelR = addMesh(upperBody, new THREE.BoxGeometry(0.13, 0.26, 0.05), mat(0x141518, 0.45, 0.25),  0.14, 0.61, -0.165);
+  lapelR.rotation.z = 0.22;
+  const zipLine = addMesh(upperBody, new THREE.BoxGeometry(0.025, 0.46, 0.045), mat(0xd6d9df, 0.3, 0.8), 0.06, 0.35, -0.162);
+  const jacketHem = addMesh(upperBody, new THREE.BoxGeometry(0.65, 0.09, 0.35), mat(0x141518, 0.5, 0.2), 0, 0.11, 0);
+  shirtExtras.jacket.push(innerTee, lapelL, lapelR, zipLine, jacketHem);
+
+  // Университетский бомбер: контрастные резинки и кнопки
+  const bomberCollar = addMesh(upperBody, new THREE.BoxGeometry(0.44, 0.09, 0.36), mat(0xf4f4f0, 0.85), 0, 0.76, 0);
+  const bomberHem = addMesh(upperBody, new THREE.BoxGeometry(0.64, 0.08, 0.34), mat(0xf4f4f0, 0.85), 0, 0.11, 0);
+  const snapButtons = addMesh(upperBody, new THREE.BoxGeometry(0.04, 0.58, 0.04), mat(0xf4f4f0, 0.7), 0, 0.43, -0.163);
+  shirtExtras.varsity.push(bomberCollar, bomberHem, snapButtons);
+
+  Object.values(shirtExtras).flat().forEach(m => { m.visible = false; });
 
   addMesh(upperBody, new THREE.CylinderGeometry(0.1, 0.115, 0.16, 10), cjSkin, 0, 0.82, 0);
   const head = new THREE.Group();
@@ -417,11 +456,66 @@ function buildCJModel() {
   addMesh(head, new THREE.BoxGeometry(0.05, 0.08, 0.05), cjSkin, 0, -0.02, -0.215);
   addMesh(head, new THREE.BoxGeometry(0.12, 0.025, 0.02), cjHair, 0, -0.09, -0.205);
 
+  // Аксессуары: цепь, очки, кепка, бандана, рюкзак
+  const accGroup = {};
+
+  // 1. Золотая цепь с кулоном
+  const chainG = new THREE.Group();
+  const goldMat = mat(0xf5c542, 0.25, 0.88);
+  addMesh(chainG, new THREE.BoxGeometry(0.28, 0.035, 0.35), goldMat, 0, 0.74, 0);
+  addMesh(chainG, new THREE.BoxGeometry(0.035, 0.22, 0.03), goldMat, -0.1, 0.63, -0.175);
+  addMesh(chainG, new THREE.BoxGeometry(0.035, 0.22, 0.03), goldMat,  0.1, 0.63, -0.175);
+  addMesh(chainG, new THREE.BoxGeometry(0.18, 0.035, 0.03), goldMat, 0, 0.52, -0.175);
+  addMesh(chainG, new THREE.BoxGeometry(0.11, 0.11, 0.035), mat(0xffe57f, 0.2, 0.95), 0, 0.44, -0.18);
+  upperBody.add(chainG);
+  accGroup.chain = chainG;
+
+  // 2. Тёмные солнцезащитные очки
+  const glassesG = new THREE.Group();
+  const frameMat = mat(0x111216, 0.3, 0.6);
+  const lensMat = mat(0x090b10, 0.15, 0.85);
+  addMesh(glassesG, new THREE.BoxGeometry(0.13, 0.065, 0.03), lensMat, -0.095, 0.03, -0.215);
+  addMesh(glassesG, new THREE.BoxGeometry(0.13, 0.065, 0.03), lensMat,  0.095, 0.03, -0.215);
+  addMesh(glassesG, new THREE.BoxGeometry(0.34, 0.02, 0.032), frameMat, 0, 0.055, -0.216);
+  addMesh(glassesG, new THREE.BoxGeometry(0.02, 0.02, 0.34), frameMat, -0.195, 0.045, -0.04);
+  addMesh(glassesG, new THREE.BoxGeometry(0.02, 0.02, 0.34), frameMat,  0.195, 0.045, -0.04);
+  head.add(glassesG);
+  accGroup.glasses = glassesG;
+
+  // 3. Зелёная кепка Grove Street
+  const capG = new THREE.Group();
+  const capGreen = mat(0x1f6e3d, 0.82);
+  addMesh(capG, new THREE.BoxGeometry(0.41, 0.14, 0.42), capGreen, 0, 0.21, 0.01);
+  addMesh(capG, new THREE.BoxGeometry(0.36, 0.03, 0.22), capGreen, 0, 0.15, -0.26);
+  addMesh(capG, new THREE.BoxGeometry(0.1, 0.06, 0.02), mat(0xf4f4f0, 0.8), 0, 0.21, -0.205);
+  head.add(capG);
+  accGroup.cap = capG;
+
+  // 4. Бандана на лицо
+  const bandanaG = new THREE.Group();
+  const bandMat = mat(0x1f6e3d, 0.88);
+  addMesh(bandanaG, new THREE.BoxGeometry(0.4, 0.16, 0.42), bandMat, 0, -0.11, -0.005);
+  addMesh(bandanaG, new THREE.BoxGeometry(0.12, 0.12, 0.08), bandMat, 0, -0.12, 0.22);
+  head.add(bandanaG);
+  accGroup.bandana = bandanaG;
+
+  // 5. Городской рюкзак
+  const bagG = new THREE.Group();
+  addMesh(bagG, new THREE.BoxGeometry(0.44, 0.52, 0.2), mat(0x232730, 0.85), 0, 0.43, 0.24);
+  addMesh(bagG, new THREE.BoxGeometry(0.36, 0.22, 0.06), mat(0x363c4a, 0.85), 0, 0.31, 0.35);
+  addMesh(bagG, new THREE.BoxGeometry(0.06, 0.58, 0.36), mat(0x181a20, 0.8), -0.22, 0.46, 0.01);
+  addMesh(bagG, new THREE.BoxGeometry(0.06, 0.58, 0.36), mat(0x181a20, 0.8),  0.22, 0.46, 0.01);
+  upperBody.add(bagG);
+  accGroup.backpack = bagG;
+
+  Object.values(accGroup).forEach(g => { g.visible = false; });
+
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.41, 0.67, 0);
   upperBody.add(leftArm);
   addMesh(leftArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
   const sleeveL = addMesh(leftArm, new THREE.BoxGeometry(0.2, 0.2, 0.21), cjSinglet, 0, -0.09, 0); sleeveL.visible = false;
+  const longSleeveL = addMesh(leftArm, new THREE.BoxGeometry(0.19, 0.54, 0.2), cjSinglet, 0, -0.26, 0); longSleeveL.visible = false;
   addMesh(leftArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
   addMesh(leftArm, new THREE.BoxGeometry(0.16, 0.05, 0.17), cjWatch, 0, -0.54, 0);
   addMesh(leftArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
@@ -431,6 +525,7 @@ function buildCJModel() {
   upperBody.add(rightArm);
   addMesh(rightArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
   const sleeveR = addMesh(rightArm, new THREE.BoxGeometry(0.2, 0.2, 0.21), cjSinglet, 0, -0.09, 0); sleeveR.visible = false;
+  const longSleeveR = addMesh(rightArm, new THREE.BoxGeometry(0.19, 0.54, 0.2), cjSinglet, 0, -0.26, 0); longSleeveR.visible = false;
   addMesh(rightArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
   addMesh(rightArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
 
@@ -438,17 +533,41 @@ function buildCJModel() {
     const leg = new THREE.Group();
     leg.position.set(xOffset, 0.92, 0);
     rig.add(leg);
-    addMesh(leg, new THREE.BoxGeometry(0.24, 0.78, 0.27), cjJeans, 0, -0.39, 0);
+    const legMain = addMesh(leg, new THREE.BoxGeometry(0.24, 0.78, 0.27), cjJeans, 0, -0.39, 0);
+    const legSkin = addMesh(leg, new THREE.BoxGeometry(0.2, 0.42, 0.22), cjSkin, 0, -0.57, 0);
+    legSkin.visible = false;
+    const cargoPocket = addMesh(leg, new THREE.BoxGeometry(0.05, 0.2, 0.18), mat(0x4b472b, 0.9), xOffset < 0 ? -0.13 : 0.13, -0.42, 0);
+    cargoPocket.visible = false;
+    const trackStripe = addMesh(leg, new THREE.BoxGeometry(0.03, 0.76, 0.06), mat(0xf4f4f0, 0.8), xOffset < 0 ? -0.125 : 0.125, -0.39, 0);
+    trackStripe.visible = false;
     addMesh(leg, new THREE.BoxGeometry(0.25, 0.11, 0.4), cjShoeMain, 0, -0.82, -0.05);
     addMesh(leg, new THREE.BoxGeometry(0.26, 0.045, 0.41), cjShoeSole, 0, -0.895, -0.05);
     addMesh(leg, new THREE.BoxGeometry(0.16, 0.04, 0.12), cjShoeSole, 0, -0.78, -0.14);
-    return leg;
+    return { group: leg, legMain, legSkin, cargoPocket, trackStripe };
   }
 
-  const leftLeg = makeLeg(-0.155);
-  const rightLeg = makeLeg(0.155);
+  const leftLegObj = makeLeg(-0.155);
+  const rightLegObj = makeLeg(0.155);
 
-  return { rig, upperBody, head, leftArm, rightArm, leftLeg, rightLeg, shirtMat: cjSinglet, pantsMat: cjJeans, sleeves: [sleeveL, sleeveR] };
+  return {
+    rig,
+    upperBody,
+    head,
+    leftArm,
+    rightArm,
+    leftLeg: leftLegObj.group,
+    rightLeg: rightLegObj.group,
+    shirtMat: cjSinglet,
+    pantsMat: cjJeans,
+    torsoMesh,
+    chestPrintMesh,
+    singletCutouts,
+    shirtExtras,
+    accGroup,
+    sleeves: [sleeveL, sleeveR],
+    longSleeves: [longSleeveL, longSleeveR],
+    legs: [leftLegObj, rightLegObj]
+  };
 }
 
 function buildPedestrianModel(preset) {
@@ -2683,95 +2802,343 @@ function netTick(dt) {
 
 
 // =========================================================
-// 15. МАГАЗИН ОДЕЖДЫ (v18): маркер, осмотр персонажа, покупка и переодевание
+// 15. МАГАЗИН ОДЕЖДЫ (v18.3): уникальные фасоны, принты, аксессуары и примерка перед покупкой
 // =========================================================
 const CLOTHES_X = -12, CLOTHES_Z = 5.6; // позиция маркера (тротуар слева от центра)
+
+function makePrintTexture(kind) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 256);
+
+  if (kind === 'grove') {
+    g.fillStyle = '#1f6e3d';
+    g.beginPath();
+    g.arc(128, 128, 92, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 8;
+    g.strokeStyle = '#ffd36b';
+    g.stroke();
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 44px Arial';
+    g.textAlign = 'center';
+    g.fillText('GROVE', 128, 122);
+    g.font = 'bold 26px Arial';
+    g.fillStyle = '#ffd36b';
+    g.fillText('STREET 4 LIFE', 128, 160);
+  } else if (kind === 'flame') {
+    g.fillStyle = '#ff4d2d';
+    g.beginPath();
+    g.moveTo(64, 210);
+    g.quadraticCurveTo(56, 120, 102, 72);
+    g.quadraticCurveTo(106, 118, 128, 42);
+    g.quadraticCurveTo(154, 112, 164, 78);
+    g.quadraticCurveTo(205, 130, 190, 210);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ffd36b';
+    g.beginPath();
+    g.moveTo(92, 210);
+    g.quadraticCurveTo(96, 145, 128, 96);
+    g.quadraticCurveTo(160, 145, 164, 210);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#111';
+    g.font = 'bold 30px Arial';
+    g.textAlign = 'center';
+    g.fillText('LOS SANTOS', 128, 198);
+  } else if (kind === 'skull') {
+    g.fillStyle = '#f2f2f2';
+    g.beginPath();
+    g.arc(128, 112, 62, Math.PI, 0);
+    g.lineTo(176, 155);
+    g.lineTo(154, 155);
+    g.lineTo(154, 188);
+    g.lineTo(102, 188);
+    g.lineTo(102, 155);
+    g.lineTo(80, 155);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#14151a';
+    g.beginPath();
+    g.arc(106, 116, 15, 0, Math.PI * 2);
+    g.arc(150, 116, 15, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(114, 164, 6, 20);
+    g.fillRect(126, 164, 6, 20);
+    g.fillRect(138, 164, 6, 20);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const PRINT_TEX = {
+  grove: makePrintTexture('grove'),
+  flame: makePrintTexture('flame'),
+  skull: makePrintTexture('skull')
+};
+
 const CLOTHES = {
   shirt: [
-    { id: 'shirt0', name: 'Белая майка (своя)', color: 0xf4f4f0, price: 0,   sleeves: false },
-    { id: 'shirt1', name: 'Красная футболка',   color: 0xc0392b, price: 150, sleeves: true },
-    { id: 'shirt2', name: 'Чёрная футболка',    color: 0x1e1e24, price: 200, sleeves: true },
-    { id: 'shirt3', name: 'Зелёная футболка',   color: 0x2e8b57, price: 250, sleeves: true }
+    { id: 'shirt0', name: 'Белая майка (своя)',     color: 0xf4f4f0, price: 0,   cut: 'singlet' },
+    { id: 'shirt1', name: 'Футболка Grove (принт)',   color: 0x1d232a, price: 180, cut: 'tee',     print: 'grove' },
+    { id: 'shirt2', name: 'Футболка Flame (принт)',   color: 0xf4f1ea, price: 220, cut: 'tee',     print: 'flame', oversize: true },
+    { id: 'shirt3', name: 'Чёрная с черепом (принт)', color: 0x181920, price: 240, cut: 'tee',     print: 'skull', oversize: true },
+    { id: 'shirt4', name: 'Худи с капюшоном',         color: 0x3b4454, price: 380, cut: 'hoodie' },
+    { id: 'shirt5', name: 'Кожаная косуха',           color: 0x191a1f, price: 550, cut: 'jacket' },
+    { id: 'shirt6', name: 'Университетский бомбер',   color: 0x8f242c, price: 460, cut: 'varsity' }
   ],
   pants: [
-    { id: 'pants0', name: 'Синие джинсы (свои)', color: 0x284d8c, price: 0 },
-    { id: 'pants1', name: 'Чёрные брюки',        color: 0x1d1d22, price: 200 },
-    { id: 'pants2', name: 'Хаки карго',          color: 0x7a7447, price: 250 },
-    { id: 'pants3', name: 'Светлые джинсы',      color: 0xc9d3dc, price: 300 }
+    { id: 'pants0', name: 'Синие джинсы (свои)',      color: 0x284d8c, price: 0,   cut: 'regular' },
+    { id: 'pants1', name: 'Пляжные шорты',            color: 0x2c6e91, price: 170, cut: 'shorts' },
+    { id: 'pants2', name: 'Спортивки с лампасами',    color: 0x1b1d24, price: 240, cut: 'track' },
+    { id: 'pants3', name: 'Карго с карманами',        color: 0x6c663d, price: 290, cut: 'cargo' },
+    { id: 'pants4', name: 'Широкие багги-джинсы',     color: 0x8ca2b8, price: 330, cut: 'baggy' }
+  ],
+  acc: [
+    { id: 'acc_chain',    name: 'Золотая цепь с кулоном', price: 420, slot: 'chain' },
+    { id: 'acc_glasses',  name: 'Чёрные очки',            price: 160, slot: 'glasses' },
+    { id: 'acc_cap',      name: 'Кепка Grove Street',     price: 190, slot: 'cap' },
+    { id: 'acc_bandana',  name: 'Бандана на лицо',        price: 150, slot: 'bandana' },
+    { id: 'acc_backpack', name: 'Городской рюкзак',       price: 310, slot: 'backpack' }
   ]
 };
-// Гардероб: свои вещи (id *0) всегда в owned, поэтому после переодевания их можно надеть снова
-const wardrobe = { owned: { shirt0: true, pants0: true }, equipped: { shirt: 'shirt0', pants: 'pants0' } };
 
-function applyOutfit(model, outfit) { // работает для любой модели СиДжея (в т.ч. чужих игроков)
-  const sh = CLOTHES.shirt.find(i => i.id === outfit.shirt), pa = CLOTHES.pants.find(i => i.id === outfit.pants);
-  if (sh) { model.shirtMat.color.setHex(sh.color); model.sleeves.forEach(m => m.visible = sh.sleeves); }
-  if (pa) model.pantsMat.color.setHex(pa.color);
+const wardrobe = {
+  owned: { shirt0: true, pants0: true },
+  equipped: { shirt: 'shirt0', pants: 'pants0', acc: [] }
+};
+
+let previewOutfit = null;
+
+function cloneOutfit(o) {
+  return {
+    shirt: o.shirt,
+    pants: o.pants,
+    acc: Array.isArray(o.acc) ? [...o.acc] : []
+  };
 }
-function netOutfit() { /* v19: здесь отправлять wardrobe.equipped остальным игрокам и вызывать applyOutfit(r.m, ...) у получателей */ }
+
+function applyOutfit(model, outfit) {
+  const sh = CLOTHES.shirt.find(i => i.id === outfit.shirt) || CLOTHES.shirt[0];
+  const pa = CLOTHES.pants.find(i => i.id === outfit.pants) || CLOTHES.pants[0];
+
+  // 1. Верх
+  model.shirtMat.color.setHex(sh.color);
+  const isSinglet = sh.cut === 'singlet';
+  const isShortSleeve = sh.cut === 'tee';
+  const isLongSleeve = sh.cut === 'hoodie' || sh.cut === 'jacket' || sh.cut === 'varsity';
+
+  model.singletCutouts.forEach(m => { m.visible = isSinglet; });
+  model.sleeves.forEach(m => { m.visible = isShortSleeve; });
+  model.longSleeves.forEach(m => { m.visible = isLongSleeve; });
+
+  Object.entries(model.shirtExtras).forEach(([key, meshes]) => {
+    meshes.forEach(m => { m.visible = (sh.cut === key); });
+  });
+
+  if (sh.oversize || sh.cut === 'hoodie' || sh.cut === 'jacket' || sh.cut === 'varsity') {
+    model.torsoMesh.scale.set(1.07, 1.02, 1.1);
+  } else {
+    model.torsoMesh.scale.set(1, 1, 1);
+  }
+
+  if (sh.print && PRINT_TEX[sh.print]) {
+    model.chestPrintMesh.material.map = PRINT_TEX[sh.print];
+    model.chestPrintMesh.material.needsUpdate = true;
+    model.chestPrintMesh.position.z = (sh.oversize ? -0.181 : -0.164);
+    model.chestPrintMesh.visible = true;
+  } else {
+    model.chestPrintMesh.visible = false;
+  }
+
+  // 2. Низ
+  model.pantsMat.color.setHex(pa.color);
+  model.legs.forEach(leg => {
+    const isShorts = pa.cut === 'shorts';
+    const isBaggy = pa.cut === 'baggy';
+    const isCargo = pa.cut === 'cargo';
+    const isTrack = pa.cut === 'track';
+
+    leg.legMain.scale.set(isBaggy || isCargo ? 1.16 : 1, isShorts ? 0.54 : 1, isBaggy || isCargo ? 1.16 : 1);
+    leg.legMain.position.y = isShorts ? -0.21 : -0.39;
+    leg.legSkin.visible = isShorts;
+    leg.cargoPocket.visible = isCargo;
+    leg.trackStripe.visible = isTrack;
+  });
+
+  // 3. Аксессуары
+  const activeAcc = new Set(outfit.acc || []);
+  Object.entries(model.accGroup).forEach(([slot, grp]) => {
+    grp.visible = activeAcc.has(slot);
+  });
+}
+
+function netOutfit() { /* синхронизацию одежды добавим позже */ }
 
 const clothesMarker = makeQuestMarker(new THREE.Vector3(CLOTHES_X, 0, CLOTHES_Z), 0xc77dff, 'ОДЕЖДА');
 clothesMarker.visible = true;
 let wardrobeOpen = false, wardrobeArmed = true, wardrobeTab = 'shirt', wardrobeSave = null;
 
 const cStyle = document.createElement('style');
-cStyle.textContent = `#cpanel{display:none;position:fixed;left:14px;top:50%;transform:translateY(-50%);width:min(310px,calc(100% - 28px));max-height:76vh;overflow:auto;padding:14px;border:1px solid #ffffff55;border-radius:16px;background:#142b36ee;color:#fff;box-shadow:0 8px 30px #0007;font-size:14px;z-index:4}
-#cpanel h3{margin:0 0 4px;color:#ffd36b}#cpanel .hint{font-size:12px;opacity:.75;margin-bottom:10px}
-#cpanel .tabs{display:flex;gap:6px;margin-bottom:6px}
-#cpanel button{border:0;border-radius:9px;padding:8px 11px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+cStyle.textContent = `#cpanel{display:none;position:fixed;left:14px;top:50%;transform:translateY(-50%);width:min(350px,calc(100% - 28px));max-height:82vh;overflow:auto;padding:14px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;box-shadow:0 8px 30px #0008;font-size:13px;z-index:4}
+#cpanel h3{margin:0 0 4px;color:#ffd36b;font-size:17px}#cpanel .hint{font-size:12px;opacity:.78;margin-bottom:10px}
+#cpanel .tabs{display:flex;gap:5px;margin-bottom:8px}
+#cpanel button{border:0;border-radius:8px;padding:7px 10px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer;font-size:12px}
 #cpanel button.tab{flex:1;background:#2b4656;color:#fff}#cpanel button.tab.on{background:#c77dff;color:#1a1020}
+#cpanel button.try{background:#3a6b88;color:#fff}#cpanel button.try.on{background:#4ef2c2;color:#102229}
 #cpanel button:disabled{opacity:.45;cursor:default}
-#cpanel .crow{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #ffffff22}
-#cpanel .sw{width:22px;height:22px;border-radius:6px;border:2px solid #fff;flex:none}#cpanel .nm{flex:1}
-#cpanel .exit{width:100%;margin-top:10px;background:#d7e0e5}`;
+#cpanel .crow{display:flex;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid #ffffff22}
+#cpanel .crow.previewing{background:#ffffff0d;padding-left:6px;padding-right:6px;border-radius:8px}
+#cpanel .sw{width:20px;height:20px;border-radius:6px;border:2px solid #fff;flex:none}#cpanel .nm{flex:1;line-height:1.25}
+#cpanel .tag{display:inline-block;font-size:10px;padding:1px 5px;border-radius:4px;background:#ffffff22;color:#ffd36b;margin-left:4px}
+#cpanel .btns{display:flex;gap:5px;flex:none}
+#cpanel .exit{width:100%;margin-top:10px;padding:9px;background:#d7e0e5;font-size:13px}`;
 document.head.appendChild(cStyle);
 const cpanel = document.createElement('div'); cpanel.id = 'cpanel'; document.body.appendChild(cpanel);
 
+function isPreviewingItem(tab, it) {
+  if (!previewOutfit) return false;
+  if (tab === 'acc') return previewOutfit.acc.includes(it.slot);
+  return previewOutfit[tab] === it.id;
+}
+
+function isEquippedItem(tab, it) {
+  if (tab === 'acc') return wardrobe.equipped.acc.includes(it.slot);
+  return wardrobe.equipped[tab] === it.id;
+}
+
 function renderWardrobe() {
   const hex = c => '#' + c.toString(16).padStart(6, '0');
-  let h = '<h3>Магазин одежды</h3><div class="hint">Тяни мышью / пальцем, чтобы осмотреть персонажа</div><div class="tabs">' +
-    `<button class="tab ${wardrobeTab === 'shirt' ? 'on' : ''}" data-tab="shirt">Футболки</button><button class="tab ${wardrobeTab === 'pants' ? 'on' : ''}" data-tab="pants">Штаны</button></div>`;
+  let h = '<h3>Магазин одежды</h3><div class="hint">Крути персонажа мышью / пальцем. Примерь любую вещь перед покупкой!</div><div class="tabs">' +
+    `<button class="tab ${wardrobeTab === 'shirt' ? 'on' : ''}" data-tab="shirt">Верх</button>` +
+    `<button class="tab ${wardrobeTab === 'pants' ? 'on' : ''}" data-tab="pants">Штаны</button>` +
+    `<button class="tab ${wardrobeTab === 'acc' ? 'on' : ''}" data-tab="acc">Аксессуары</button></div>`;
+
   for (const it of CLOTHES[wardrobeTab]) {
-    const owned = !!wardrobe.owned[it.id], on = wardrobe.equipped[wardrobeTab] === it.id;
-    const btn = on ? '<button disabled>Надето</button>' : owned ? `<button data-act="wear" data-id="${it.id}">Надеть</button>` : `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
-    h += `<div class="crow"><div class="sw" style="background:${hex(it.color)}"></div><div class="nm">${it.name}</div>${btn}</div>`;
+    const owned = !!wardrobe.owned[it.id];
+    const on = isEquippedItem(wardrobeTab, it);
+    const trying = isPreviewingItem(wardrobeTab, it);
+
+    const swatchColor = it.color !== undefined ? hex(it.color) : (it.slot === 'chain' ? '#f5c542' : (it.slot === 'cap' || it.slot === 'bandana' ? '#1f6e3d' : '#232730'));
+    const badge = it.print ? '<span class="tag">ПРИНТ</span>' : (it.cut === 'hoodie' || it.cut === 'jacket' || it.cut === 'varsity' || it.cut === 'cargo' || it.cut === 'track' || it.cut === 'shorts' || it.cut === 'baggy' ? '<span class="tag">3D</span>' : '');
+
+    let tryBtn = '';
+    if (wardrobeTab === 'acc') {
+      tryBtn = `<button class="try ${trying ? 'on' : ''}" data-act="try" data-id="${it.id}">${trying ? 'Снять' : 'Примерка'}</button>`;
+    } else {
+      tryBtn = trying
+        ? '<button class="try on" disabled>На тебе</button>'
+        : `<button class="try" data-act="try" data-id="${it.id}">Примерка</button>`;
+    }
+
+    let mainBtn = '';
+    if (wardrobeTab === 'acc') {
+      if (owned) {
+        mainBtn = on
+          ? `<button data-act="unwear" data-id="${it.id}">Убрать</button>`
+          : `<button data-act="wear" data-id="${it.id}">Надеть</button>`;
+      } else {
+        mainBtn = `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
+      }
+    } else {
+      if (on) {
+        mainBtn = '<button disabled>Надето</button>';
+      } else if (owned) {
+        mainBtn = `<button data-act="wear" data-id="${it.id}">Надеть</button>`;
+      } else {
+        mainBtn = `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
+      }
+    }
+
+    h += `<div class="crow ${trying ? 'previewing' : ''}">` +
+      `<div class="sw" style="background:${swatchColor}"></div>` +
+      `<div class="nm">${it.name}${badge}</div>` +
+      `<div class="btns">${tryBtn}${mainBtn}</div></div>`;
   }
   cpanel.innerHTML = h + '<button class="exit" data-act="exit">Выйти из магазина</button>';
 }
+
 cpanel.addEventListener('click', e => {
   e.stopPropagation();
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.tab) { wardrobeTab = b.dataset.tab; return renderWardrobe(); }
   if (b.dataset.act === 'exit') return closeWardrobe();
-  const it = [...CLOTHES.shirt, ...CLOTHES.pants].find(i => i.id === b.dataset.id); if (!it) return;
+
+  const allItems = [...CLOTHES.shirt, ...CLOTHES.pants, ...CLOTHES.acc];
+  const it = allItems.find(i => i.id === b.dataset.id); if (!it) return;
+  const isAcc = it.id.startsWith('acc_');
+
+  if (b.dataset.act === 'try') {
+    if (isAcc) {
+      const idx = previewOutfit.acc.indexOf(it.slot);
+      if (idx >= 0) previewOutfit.acc.splice(idx, 1);
+      else previewOutfit.acc.push(it.slot);
+    } else if (it.id.startsWith('shirt')) {
+      previewOutfit.shirt = it.id;
+    } else {
+      previewOutfit.pants = it.id;
+    }
+    applyOutfit(cj, previewOutfit);
+    return renderWardrobe();
+  }
+
   if (b.dataset.act === 'buy') {
     if (money < it.price) return;
     money -= it.price; updateMoney(); wardrobe.owned[it.id] = true;
   }
-  wardrobe.equipped[it.id.startsWith('shirt') ? 'shirt' : 'pants'] = it.id;
-  applyOutfit(cj, wardrobe.equipped); netOutfit(); renderWardrobe();
+
+  if (b.dataset.act === 'unwear' && isAcc) {
+    wardrobe.equipped.acc = wardrobe.equipped.acc.filter(s => s !== it.slot);
+    previewOutfit.acc = previewOutfit.acc.filter(s => s !== it.slot);
+    applyOutfit(cj, previewOutfit);
+    netOutfit();
+    return renderWardrobe();
+  }
+
+  if (isAcc) {
+    if (!wardrobe.equipped.acc.includes(it.slot)) wardrobe.equipped.acc.push(it.slot);
+    if (!previewOutfit.acc.includes(it.slot)) previewOutfit.acc.push(it.slot);
+  } else if (it.id.startsWith('shirt')) {
+    wardrobe.equipped.shirt = it.id;
+    previewOutfit.shirt = it.id;
+  } else {
+    wardrobe.equipped.pants = it.id;
+    previewOutfit.pants = it.id;
+  }
+
+  applyOutfit(cj, previewOutfit);
+  netOutfit();
+  renderWardrobe();
 });
 
 function openWardrobe() {
   if (wardrobeOpen || cinematic || dialogueOpen) return;
   wardrobeOpen = true; wardrobeArmed = false;
-  cinematic = true; // переиспользуем флаг: блокирует ходьбу, стрельбу, диалоги и т.п.
+  cinematic = true;
+  previewOutfit = cloneOutfit(wardrobe.equipped);
   wardrobeSave = { third: player.thirdPerson, yaw: player.yaw, pitch: player.pitch, gun: inv.current };
   if (document.pointerLockElement) document.exitPointerLock();
   if (inv.current) equip(null);
   setCameraMode(true);
-  player.yaw = player.modelYaw + Math.PI; player.pitch = 0; // камера спереди персонажа
+  player.yaw = player.modelYaw + Math.PI; player.pitch = 0;
   prompt.style.display = 'none';
   renderWardrobe(); cpanel.style.display = 'block';
 }
+
 function closeWardrobe() {
   if (!wardrobeOpen) return;
   wardrobeOpen = false; cinematic = false; cpanel.style.display = 'none';
+  previewOutfit = null;
+  applyOutfit(cj, wardrobe.equipped);
   setCameraMode(wardrobeSave.third); player.yaw = wardrobeSave.yaw; player.pitch = wardrobeSave.pitch;
   if (wardrobeSave.gun) equip(wardrobeSave.gun);
 }
+
 addEventListener('keydown', e => { if (wardrobeOpen && (e.code === 'Escape' || e.code === 'KeyE')) closeWardrobe(); });
-// вращение камеры мышью вокруг персонажа (пока камера «залочена» в магазине)
 renderer.domElement.addEventListener('pointermove', e => {
   if (wardrobeOpen && e.pointerType === 'mouse' && (e.buttons & 1)) {
     player.yaw -= e.movementX * 0.006;
@@ -2781,7 +3148,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 function updateWardrobe(dt) {
   clothesMarker.rotation.y += dt * 0.8;
   const d = Math.hypot(player.pos.x - CLOTHES_X, player.pos.z - CLOTHES_Z);
-  if (d > 2.6) wardrobeArmed = true; // повторный вход — только после того, как отошёл от маркера
+  if (d > 2.6) wardrobeArmed = true;
   else if (d < 1.0 && wardrobeArmed && !wardrobeOpen && !cinematic && !dialogueOpen) openWardrobe();
 }
 
