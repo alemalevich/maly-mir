@@ -1,0 +1,2640 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Маленький 3D-мир v17</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
+  canvas{display:block}
+  #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 5px #183044}
+  #help{position:absolute;top:14px;left:14px;padding:10px 13px;border-radius:12px;background:#102b3c99;font-size:13px;line-height:1.5}
+  #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
+  #status{position:absolute;right:14px;top:14px;background:#102b3c99;padding:8px 11px;border-radius:10px;font-size:12px}
+  #camToggle{position:fixed;right:14px;top:105px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
+  #camToggle:hover{background:#183d54ee}
+  #punchBtn{position:fixed;right:14px;top:148px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#2b1620dd;color:#ff9a8b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
+  #punchBtn:hover{background:#421e2fee}
+  #punchBtn:active{transform:scale(0.97)}
+  #mobile{display:none;position:fixed;inset:0;pointer-events:none}
+  #stick{position:absolute;left:22px;bottom:25px;width:116px;height:116px;border-radius:50%;background:#102b3c55;border:2px solid #ffffff88;pointer-events:auto}
+  #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%;background:#ffffffaa;border:2px solid white}
+  #lookhint{position:absolute;right:18px;bottom:28px;color:white;text-shadow:0 2px 5px #183044;font-size:12px}
+  #interact{display:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);padding:11px 17px;border-radius:12px;background:#102b3cdd;color:white;font-weight:bold;font-size:14px;box-shadow:0 4px 18px #0005}
+  #dialogue{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:min(560px,calc(100% - 28px));padding:16px 18px;border:1px solid #ffffff55;border-radius:16px;background:#142b36ee;color:white;box-shadow:0 8px 30px #0007}
+  #dialogue b{display:block;margin-bottom:7px;color:#ffd36b}
+  #dialogue p{margin:0 0 12px;line-height:1.45}
+  #dialogue button{border:0;border-radius:9px;padding:9px 14px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+  #missionHud{display:none;position:fixed;left:14px;bottom:14px;max-width:260px;padding:11px 14px;border-radius:12px;background:#102b3cdd;color:white;font-size:13px;line-height:1.45}
+  #moneyHud{position:fixed;right:14px;top:58px;padding:9px 13px;border-radius:11px;background:#102b3cdd;color:#9df2a5;font-size:18px;font-weight:bold;text-shadow:0 1px 3px #0008}
+  #rewardToast{display:none;position:fixed;top:192px;right:14px;padding:10px 14px;border-radius:10px;background:#1c603beF;color:#d9ffdf;font-weight:bold;box-shadow:0 4px 16px #0005}
+  #cinematic{display:none;position:fixed;inset:0;background:linear-gradient(180deg,#07111c22,#07111cdd);color:white;align-items:flex-end;justify-content:center;padding:30px 18px 9vh;text-align:center;z-index:5}
+  #cinematicBox{width:min(650px,100%);padding:20px;border:1px solid #ffffff66;border-radius:16px;background:#10202beF;box-shadow:0 10px 40px #0008}
+  #cinematic small{color:#ffd36b;letter-spacing:2px;font-weight:bold}
+  #cinematic h2{margin:8px 0;font-size:24px}
+  #cinematic p{line-height:1.5;margin:0 0 15px}
+  #cinematic button{border:0;border-radius:9px;padding:10px 18px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+  @media (pointer:coarse){#mobile{display:block}#help{max-width:185px;font-size:11px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="help"><b>Маленький 3D-мир · v17</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
+ <div id="status">v17 · Онлайн с друзьями</div><div id="cross">+</div>
+</div>
+<button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
+<button id="punchBtn" type="button">Удар рукой (F)</button>
+<div id="interact">Нажми E / коснись, чтобы поговорить</div>
+<div id="dialogue"><b id="speaker">Карл</b><p id="line">Йо! Рад тебя видеть.</p><button id="nextLine">Дальше</button> <button id="declineMission" style="display:none;margin-left:8px;background:#d7e0e5">Не сейчас</button></div>
+<div id="missionHud"></div>
+<div id="moneyHud">$ <span id="moneyValue">500</span></div>
+<div id="rewardToast">+$2,500 за миссию</div>
+<div id="cinematic"><div id="cinematicBox"><small id="cineTag">МИССИЯ</small><h2 id="cineTitle">Новый район</h2><p id="cineText"></p><button id="cineButton">Продолжить</button></div></div>
+<div id="mobile"><div id="stick"><div id="knob"></div></div><div id="lookhint">Веди пальцем здесь, чтобы осмотреться</div></div>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const APP_VERSION = 'v17';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bd5f2);
+scene.fog = new THREE.Fog(0x9bd5f2, 28, 70);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 115);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a805e, 2.05));
+const sun = new THREE.DirectionalLight(0xfff6e5, 2.25);
+sun.position.set(-10, 18, 9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -45;
+sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 45;
+sun.shadow.camera.bottom = -45;
+scene.add(sun);
+
+const matCache = new Map();
+function mat(color, roughness = 0.85, metalness = 0.05) {
+  const key = `${color}_${roughness}_${metalness}`;
+  if (!matCache.has(key)) {
+    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+  }
+  return matCache.get(key);
+}
+
+function emissiveMat(color, emissive, intensity = 1.2) {
+  return new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, roughness: 0.4 });
+}
+
+function makeFacadeTexture(baseHex, trimHex, winLitHex, winDarkHex, cols = 4, rows = 3) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.fillStyle = trimHex;
+  for (let r = 0; r <= rows; r++) {
+    const y = (r / rows) * 256;
+    ctx.fillRect(0, Math.max(0, y - 3), 256, 6);
+  }
+
+  const cellW = 256 / cols;
+  const cellH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let cl = 0; cl < cols; cl++) {
+      const wx = cl * cellW + cellW * 0.24;
+      const wy = r * cellH + cellH * 0.26;
+      const ww = cellW * 0.52;
+      const wh = cellH * 0.48;
+
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
+
+      const lit = ((r * 7 + cl * 13) % 5) < 2;
+      ctx.fillStyle = lit ? winLitHex : winDarkHex;
+      ctx.fillRect(wx, wy, ww, wh);
+
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(wx + ww * 0.47, wy, 2, wh);
+      ctx.fillRect(wx, wy + wh * 0.48, ww, 2);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), mat(0x63a356, 0.95));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const collisionBoxes = [];
+function addCollider(x, y, z, sx, sy, sz) {
+  if (sy < 0.45) return;
+  collisionBoxes.push({
+    minX: x - sx / 2, maxX: x + sx / 2,
+    minZ: z - sz / 2, maxZ: z + sz / 2,
+    minY: y - sy / 2, maxY: y + sy / 2
+  });
+}
+
+function box(x, y, z, sx, sy, sz, color, collide = true, roughness = 0.85) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat(color, roughness));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  scene.add(m);
+  if (collide) addCollider(x, y, z, sx, sy, sz);
+  return m;
+}
+
+box(0, 1, -50, 100, 2, 0.5, 0xc5b38b);
+box(0, 1,  50, 100, 2, 0.5, 0xc5b38b);
+box(-50, 1, 0, 0.5, 2, 100, 0xc5b38b);
+box( 50, 1, 0, 0.5, 2, 100, 0xc5b38b);
+
+// =========================================================
+// 1. ДОРОГИ, ПЕРЕКРЁСТКИ И СЕГМЕНТИРОВАННЫЕ ТРОТУАРЫ
+// =========================================================
+const asphalt = mat(0x2f3338, 0.92);
+const sidewalk = mat(0xb9b5aa, 0.9);
+const lineMat = mat(0xe4d6a5, 0.7);
+const curbMat = mat(0x777b7b, 0.85);
+
+function road(x, z, w, d) {
+  const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), asphalt);
+  r.position.set(x, 0.02, z);
+  r.receiveShadow = true;
+  scene.add(r);
+}
+function pavement(x, z, w, d) {
+  const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.11, d), sidewalk);
+  p.position.set(x, 0.055, z);
+  p.receiveShadow = true;
+  scene.add(p);
+}
+function curb(x, z, w, d) {
+  const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), curbMat);
+  c.position.set(x, 0.08, z);
+  c.receiveShadow = true;
+  scene.add(c);
+}
+
+road(0, 0, 9, 99.5);
+road(0, 0, 99.5, 9);
+road(-25, 0, 6, 99.5);
+road( 25, 0, 6, 99.5);
+road(0, -25, 99.5, 6);
+road(0,  25, 99.5, 6);
+
+const roadSegments = [
+  [-49.75, -28.0],
+  [-22.0,  -4.5],
+  [  4.5,  22.0],
+  [ 28.0,  49.75]
+];
+
+for (const [a, b] of roadSegments) {
+  const len = b - a;
+  const mid = (a + b) / 2;
+
+  for (const s of [-1, 1]) {
+    pavement(s * 5.6, mid, 2.0, len);
+    curb(s * 4.58, mid, 0.16, len);
+
+    pavement(mid, s * 5.6, len, 2.0);
+    curb(mid, s * 4.58, len, 0.16);
+  }
+
+  for (const lane of [-25, 25]) {
+    for (const s of [-1, 1]) {
+      pavement(lane + s * 3.85, mid, 1.5, len);
+      curb(lane + s * 3.08, mid, 0.16, len);
+
+      pavement(mid, lane + s * 3.85, len, 1.5);
+      curb(mid, lane + s * 3.08, len, 0.16);
+    }
+  }
+}
+
+function isIntersection(pos) {
+  return Math.abs(pos) < 5.5 || Math.abs(Math.abs(pos) - 25) < 4.0;
+}
+for (let q = -46; q <= 46; q += 5.5) {
+  if (isIntersection(q)) continue;
+  const v1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 2.5), lineMat);
+  v1.position.set(0, 0.045, q);
+  scene.add(v1);
+
+  const v2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.02, 0.13), lineMat);
+  v2.position.set(q, 0.045, 0);
+  scene.add(v2);
+
+  for (const lane of [-25, 25]) {
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 2.4), lineMat);
+    s1.position.set(lane, 0.045, q);
+    scene.add(s1);
+
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.11), lineMat);
+    s2.position.set(q, 0.045, lane);
+    scene.add(s2);
+  }
+}
+
+// =========================================================
+// 2. УЛУЧШЕННЫЕ ДОМИКИ В КВАРТАЛАХ И ДЕРЕВЬЯ
+// =========================================================
+function buildDetailedHouse(x, z, w, d, h, wallColor, roofColor, doorSide = 'S') {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  scene.add(g);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.28, d + 0.2), mat(0x57524d, 0.9));
+  plinth.position.y = 0.14;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  g.add(plinth);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(wallColor, 0.85));
+  body.position.y = 0.28 + h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  addCollider(x, 0.28 + h / 2, z, w, h + 0.28, d);
+
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, h, 0.18), mat(0xdfd8ca, 0.8));
+      pil.position.set(sx * (w / 2 - 0.04), 0.28 + h / 2, sz * (d / 2 - 0.04));
+      pil.castShadow = true;
+      g.add(pil);
+    }
+  }
+
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.38, 0.16, d + 0.38), mat(0x4f433a, 0.85));
+  eave.position.y = 0.28 + h + 0.08;
+  eave.castShadow = true;
+  g.add(eave);
+
+  const upperRoof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.45, d * 0.78), mat(roofColor, 0.85));
+  upperRoof.position.y = 0.28 + h + 0.38;
+  upperRoof.castShadow = true;
+  g.add(upperRoof);
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.75, 0.42), mat(0x7c4a3a, 0.9));
+  chimney.position.set(w * 0.24, 0.28 + h + 0.65, -d * 0.18);
+  chimney.castShadow = true;
+  g.add(chimney);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.35, 0.12), mat(0x4b3120, 0.8));
+  const winMat = mat(0xffe7a8, 0.3, 0.1);
+  if (doorSide === 'S') {
+    door.position.set(0, 0.28 + 0.675, d / 2 + 0.05);
+    g.add(door);
+    for (const wx of [-w * 0.28, w * 0.28]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.1), winMat);
+      win.position.set(wx, 0.28 + h * 0.55, d / 2 + 0.04);
+      g.add(win);
+    }
+  } else {
+    door.rotation.y = Math.PI / 2;
+    door.position.set(w / 2 + 0.05, 0.28 + 0.675, 0);
+    g.add(door);
+  }
+}
+
+buildDetailedHouse(-13.5, -15.5, 3.2, 3.0, 2.9, 0xd66b55, 0x5c3d2e, 'S');
+buildDetailedHouse( 13.5, -14.0, 3.2, 3.0, 2.4, 0xe2b64f, 0x5e4736, 'S');
+buildDetailedHouse(-13.5,  14.0, 3.2, 3.2, 2.8, 0x7197c8, 0x3f4c63, 'E');
+buildDetailedHouse( 13.5,  15.0, 3.4, 3.0, 3.1, 0xc77ca3, 0x59394b, 'S');
+buildDetailedHouse(  9.2, -18.0, 2.8, 2.8, 2.2, 0x8caa78, 0x45593b, 'S');
+
+for (const [x, z] of [
+  [-16.5, -8.8], [16.5, -8.8],
+  [-16.5,  8.8], [16.5,  8.8],
+  [ -9.0, 17.5], [ 9.0, 17.5],
+  [ -9.0, -9.2], [17.8, -17.8]
+]) {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.55, 8), mat(0x795335, 0.92));
+  trunk.position.set(x, 0.775, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  addCollider(x, 0.775, z, 0.5, 1.55, 0.5);
+
+  const crownMain = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 1), mat(0x347d48, 0.88));
+  crownMain.position.set(x, 2.05, z);
+  crownMain.castShadow = true;
+  scene.add(crownMain);
+
+  const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 1), mat(0x439456, 0.88));
+  crownTop.position.set(x + 0.2, 2.65, z - 0.15);
+  crownTop.castShadow = true;
+  scene.add(crownTop);
+}
+
+// =========================================================
+// 3. МОДЕЛЬ ИГРОКА В СТИЛЕ СИДЖЕЯ + УНИКАЛЬНЫЙ РИГ ПЕШЕХОДОВ
+// =========================================================
+function buildCJModel() {
+  const rig = new THREE.Group();
+
+  const cjSkin = mat(0x6b3e26, 0.85);
+  const cjSinglet = mat(0xf4f4f0, 0.9);
+  const cjJeans = mat(0x284d8c, 0.9);
+  const cjBelt = mat(0x1b1a1e, 0.7);
+  const cjBuckle = mat(0xd8b45c, 0.4);
+  const cjShoeMain = mat(0x1c1e24, 0.7);
+  const cjShoeSole = mat(0xeeeeee, 0.8);
+  const cjHair = mat(0x171414, 0.95);
+  const cjWatch = mat(0xc9c9cf, 0.35);
+
+  function addMesh(parent, geo, material, x, y, z) {
+    const m = new THREE.Mesh(geo, material);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+
+  const upperBody = new THREE.Group();
+  upperBody.position.set(0, 0.92, 0);
+  rig.add(upperBody);
+
+  addMesh(upperBody, new THREE.BoxGeometry(0.56, 0.1, 0.31), cjBelt, 0, 0.04, 0);
+  addMesh(upperBody, new THREE.BoxGeometry(0.11, 0.08, 0.03), cjBuckle, 0, 0.04, -0.16);
+
+  addMesh(upperBody, new THREE.BoxGeometry(0.62, 0.68, 0.32), cjSinglet, 0, 0.42, 0);
+  addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin, -0.26, 0.69, 0);
+  addMesh(upperBody, new THREE.BoxGeometry(0.16, 0.16, 0.33), cjSkin,  0.26, 0.69, 0);
+  addMesh(upperBody, new THREE.BoxGeometry(0.24, 0.14, 0.03), cjSkin, 0, 0.69, -0.155);
+  addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.12, 0.03), cjSkin, 0, 0.7,   0.155);
+
+  addMesh(upperBody, new THREE.CylinderGeometry(0.1, 0.115, 0.16, 10), cjSkin, 0, 0.82, 0);
+  const head = new THREE.Group();
+  head.position.set(0, 1.06, 0);
+  upperBody.add(head);
+
+  addMesh(head, new THREE.BoxGeometry(0.38, 0.42, 0.4), cjSkin, 0, 0, 0);
+  addMesh(head, new THREE.BoxGeometry(0.39, 0.13, 0.41), cjHair, 0, 0.19, 0.01);
+  addMesh(head, new THREE.BoxGeometry(0.39, 0.24, 0.12), cjHair, 0, 0.08, 0.16);
+  addMesh(head, new THREE.BoxGeometry(0.05, 0.11, 0.08), cjSkin, -0.205, -0.01, 0.02);
+  addMesh(head, new THREE.BoxGeometry(0.05, 0.11, 0.08), cjSkin,  0.205, -0.01, 0.02);
+  addMesh(head, new THREE.BoxGeometry(0.1, 0.025, 0.02), cjHair, -0.09, 0.07, -0.205);
+  addMesh(head, new THREE.BoxGeometry(0.1, 0.025, 0.02), cjHair,  0.09, 0.07, -0.205);
+  addMesh(head, new THREE.BoxGeometry(0.06, 0.035, 0.02), cjShoeSole, -0.09, 0.03, -0.205);
+  addMesh(head, new THREE.BoxGeometry(0.06, 0.035, 0.02), cjShoeSole,  0.09, 0.03, -0.205);
+  addMesh(head, new THREE.BoxGeometry(0.035, 0.03, 0.025), cjHair, -0.09, 0.03, -0.21);
+  addMesh(head, new THREE.BoxGeometry(0.035, 0.03, 0.025), cjHair,  0.09, 0.03, -0.21);
+  addMesh(head, new THREE.BoxGeometry(0.05, 0.08, 0.05), cjSkin, 0, -0.02, -0.215);
+  addMesh(head, new THREE.BoxGeometry(0.12, 0.025, 0.02), cjHair, 0, -0.09, -0.205);
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.41, 0.67, 0);
+  upperBody.add(leftArm);
+  addMesh(leftArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
+  addMesh(leftArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
+  addMesh(leftArm, new THREE.BoxGeometry(0.16, 0.05, 0.17), cjWatch, 0, -0.54, 0);
+  addMesh(leftArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.41, 0.67, 0);
+  upperBody.add(rightArm);
+  addMesh(rightArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
+  addMesh(rightArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
+  addMesh(rightArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
+
+  function makeLeg(xOffset) {
+    const leg = new THREE.Group();
+    leg.position.set(xOffset, 0.92, 0);
+    rig.add(leg);
+    addMesh(leg, new THREE.BoxGeometry(0.24, 0.78, 0.27), cjJeans, 0, -0.39, 0);
+    addMesh(leg, new THREE.BoxGeometry(0.25, 0.11, 0.4), cjShoeMain, 0, -0.82, -0.05);
+    addMesh(leg, new THREE.BoxGeometry(0.26, 0.045, 0.41), cjShoeSole, 0, -0.895, -0.05);
+    addMesh(leg, new THREE.BoxGeometry(0.16, 0.04, 0.12), cjShoeSole, 0, -0.78, -0.14);
+    return leg;
+  }
+
+  const leftLeg = makeLeg(-0.155);
+  const rightLeg = makeLeg(0.155);
+
+  return { rig, upperBody, head, leftArm, rightArm, leftLeg, rightLeg };
+}
+
+function buildPedestrianModel(preset) {
+  const rig = new THREE.Group();
+
+  const skinMat = mat(preset.skin, 0.85);
+  const topMat = mat(preset.top, 0.88);
+  const accentMat = mat(preset.accent, 0.75);
+  const pantsMat = mat(preset.pants, 0.9);
+  const shoeMat = mat(preset.shoe, 0.72);
+  const soleMat = mat(0xeaeae6, 0.8);
+  const hairMat = mat(preset.hair, 0.95);
+  const beltMat = mat(0x1e1d22, 0.7);
+
+  function addPart(parent, geo, material, x, y, z) {
+    const m = new THREE.Mesh(geo, material);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+
+  const scaleY = preset.heightScale || 1.0;
+  const scaleXZ = preset.buildScale || 1.0;
+  rig.scale.set(scaleXZ, scaleY, scaleXZ);
+
+  const upperBody = new THREE.Group();
+  upperBody.position.set(0, 0.92, 0);
+  rig.add(upperBody);
+
+  addPart(upperBody, new THREE.BoxGeometry(0.52, 0.09, 0.29), beltMat, 0, 0.04, 0);
+  addPart(upperBody, new THREE.BoxGeometry(0.58, 0.66, 0.31), topMat, 0, 0.41, 0);
+  if (preset.style === 'jacket') {
+    addPart(upperBody, new THREE.BoxGeometry(0.16, 0.62, 0.03), accentMat, 0, 0.41, -0.15);
+    addPart(upperBody, new THREE.BoxGeometry(0.6, 0.09, 0.33), accentMat, 0, 0.74, 0);
+  } else if (preset.style === 'hoodie') {
+    addPart(upperBody, new THREE.BoxGeometry(0.34, 0.2, 0.04), accentMat, 0, 0.24, -0.155);
+    addPart(upperBody, new THREE.BoxGeometry(0.36, 0.22, 0.14), topMat, 0, 0.69, 0.18);
+  } else {
+    addPart(upperBody, new THREE.BoxGeometry(0.59, 0.09, 0.32), accentMat, 0, 0.52, 0);
+    addPart(upperBody, new THREE.BoxGeometry(0.24, 0.08, 0.33), accentMat, 0, 0.74, 0);
+  }
+
+  if (preset.bag === 'backpack') {
+    addPart(upperBody, new THREE.BoxGeometry(0.4, 0.48, 0.18), accentMat, 0, 0.42, 0.22);
+    addPart(upperBody, new THREE.BoxGeometry(0.32, 0.16, 0.04), beltMat, 0, 0.32, 0.31);
+  }
+
+  addPart(upperBody, new THREE.CylinderGeometry(0.095, 0.11, 0.15, 10), skinMat, 0, 0.81, 0);
+  const head = new THREE.Group();
+  head.position.set(0, 1.05, 0);
+  upperBody.add(head);
+
+  addPart(head, new THREE.BoxGeometry(0.36, 0.4, 0.38), skinMat, 0, 0, 0);
+  addPart(head, new THREE.BoxGeometry(0.045, 0.1, 0.07), skinMat, -0.195, -0.01, 0.02);
+  addPart(head, new THREE.BoxGeometry(0.045, 0.1, 0.07), skinMat,  0.195, -0.01, 0.02);
+  addPart(head, new THREE.BoxGeometry(0.045, 0.075, 0.05), skinMat, 0, -0.02, -0.2);
+
+  addPart(head, new THREE.BoxGeometry(0.09, 0.022, 0.02), hairMat, -0.085, 0.065, -0.195);
+  addPart(head, new THREE.BoxGeometry(0.09, 0.022, 0.02), hairMat,  0.085, 0.065, -0.195);
+  addPart(head, new THREE.BoxGeometry(0.05, 0.03, 0.02), soleMat, -0.085, 0.028, -0.195);
+  addPart(head, new THREE.BoxGeometry(0.05, 0.03, 0.02), soleMat,  0.085, 0.028, -0.195);
+  addPart(head, new THREE.BoxGeometry(0.028, 0.026, 0.024), hairMat, -0.085, 0.028, -0.2);
+  addPart(head, new THREE.BoxGeometry(0.028, 0.026, 0.024), hairMat,  0.085, 0.028, -0.2);
+
+  if (preset.glasses) {
+    addPart(head, new THREE.BoxGeometry(0.11, 0.055, 0.025), beltMat, -0.085, 0.03, -0.205);
+    addPart(head, new THREE.BoxGeometry(0.11, 0.055, 0.025), beltMat,  0.085, 0.03, -0.205);
+    addPart(head, new THREE.BoxGeometry(0.05, 0.018, 0.02), beltMat, 0, 0.035, -0.205);
+  }
+
+  if (preset.hat === 'beanie') {
+    addPart(head, new THREE.BoxGeometry(0.38, 0.17, 0.4), accentMat, 0, 0.18, 0);
+    addPart(head, new THREE.BoxGeometry(0.39, 0.07, 0.41), topMat, 0, 0.11, 0);
+  } else if (preset.hat === 'cap') {
+    addPart(head, new THREE.BoxGeometry(0.38, 0.14, 0.39), accentMat, 0, 0.18, 0.01);
+    addPart(head, new THREE.BoxGeometry(0.32, 0.035, 0.22), accentMat, 0, 0.12, -0.24);
+  } else if (preset.hairStyle === 'bun') {
+    addPart(head, new THREE.BoxGeometry(0.38, 0.14, 0.4), hairMat, 0, 0.18, 0.01);
+    addPart(head, new THREE.BoxGeometry(0.38, 0.24, 0.12), hairMat, 0, 0.07, 0.16);
+    addPart(head, new THREE.SphereGeometry(0.11, 10, 8), hairMat, 0, 0.24, 0.21);
+  } else {
+    addPart(head, new THREE.BoxGeometry(0.38, 0.14, 0.4), hairMat, 0, 0.18, 0.01);
+    addPart(head, new THREE.BoxGeometry(0.38, 0.22, 0.12), hairMat, 0, 0.08, 0.16);
+  }
+
+  const sleeveMat = preset.shortSleeves ? skinMat : topMat;
+  function makeArm(xOffset) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(xOffset, 0.65, 0);
+    upperBody.add(shoulder);
+
+    addPart(shoulder, new THREE.BoxGeometry(0.16, 0.32, 0.17), topMat, 0, -0.14, 0);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.3, 0);
+    shoulder.add(elbow);
+
+    addPart(elbow, new THREE.BoxGeometry(0.14, 0.3, 0.15), sleeveMat, 0, -0.14, 0);
+    addPart(elbow, new THREE.BoxGeometry(0.12, 0.12, 0.13), skinMat, 0, -0.33, 0);
+    return { shoulder, elbow };
+  }
+
+  const leftArm = makeArm(-0.38);
+  const rightArm = makeArm(0.38);
+
+  function makeLeg(xOffset) {
+    const hip = new THREE.Group();
+    hip.position.set(xOffset, 0.92, 0);
+    rig.add(hip);
+
+    addPart(hip, new THREE.BoxGeometry(0.22, 0.4, 0.25), pantsMat, 0, -0.2, 0);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.4, 0);
+    hip.add(knee);
+
+    addPart(knee, new THREE.BoxGeometry(0.2, 0.38, 0.23), pantsMat, 0, -0.19, 0);
+    addPart(knee, new THREE.BoxGeometry(0.23, 0.1, 0.37), shoeMat, 0, -0.42, -0.04);
+    addPart(knee, new THREE.BoxGeometry(0.24, 0.04, 0.38), soleMat, 0, -0.49, -0.04);
+    return { hip, knee };
+  }
+
+  const leftLeg = makeLeg(-0.145);
+  const rightLeg = makeLeg(0.145);
+
+  return { rig, upperBody, head, leftArm, rightArm, leftLeg, rightLeg };
+}
+
+const cj = buildCJModel();
+cj.rig.position.set(0, 0, 8.5);
+cj.rig.visible = false;
+scene.add(cj.rig);
+
+// =========================================================
+// 4. NPC: КАРЛ
+// =========================================================
+const npc = new THREE.Group();
+npc.position.set(5.6, 0, -6.2);
+scene.add(npc);
+
+const skin = mat(0x75452f), shirt = mat(0xf1eee5), pants = mat(0x244b91), shoes = mat(0x24272b), capmat = mat(0x263e68);
+function part(parent, geo, material, x, y, z) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+part(npc, new THREE.BoxGeometry(0.22, 0.78, 0.27), pants, -0.16, 0.52, 0);
+part(npc, new THREE.BoxGeometry(0.22, 0.78, 0.27), pants,  0.16, 0.52, 0);
+part(npc, new THREE.BoxGeometry(0.25, 0.13, 0.4), shoes, -0.16, 0.1, -0.04);
+part(npc, new THREE.BoxGeometry(0.25, 0.13, 0.4), shoes,  0.16, 0.1, -0.04);
+part(npc, new THREE.BoxGeometry(0.72, 0.78, 0.36), shirt, 0, 1.35, 0);
+part(npc, new THREE.CylinderGeometry(0.11, 0.12, 0.18, 8), skin, 0, 1.83, 0);
+part(npc, new THREE.SphereGeometry(0.27, 12, 10), skin, 0, 2.13, 0);
+part(npc, new THREE.BoxGeometry(0.58, 0.12, 0.32), capmat, 0, 2.4, 0);
+part(npc, new THREE.BoxGeometry(0.4, 0.07, 0.35), capmat, 0, 2.34, -0.16);
+part(npc, new THREE.BoxGeometry(0.18, 0.68, 0.2), skin, -0.48, 1.38, 0);
+part(npc, new THREE.BoxGeometry(0.18, 0.68, 0.2), skin,  0.48, 1.38, 0);
+part(npc, new THREE.BoxGeometry(0.16, 0.16, 0.16), skin, -0.48, 1.0, 0);
+part(npc, new THREE.BoxGeometry(0.16, 0.16, 0.16), skin,  0.48, 1.0, 0);
+part(npc, new THREE.BoxGeometry(0.055, 0.035, 0.025), shoes, -0.1, 2.17, -0.255);
+part(npc, new THREE.BoxGeometry(0.055, 0.035, 0.025), shoes,  0.1, 2.17, -0.255);
+
+const marker = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 24), mat(0xffd05a));
+marker.rotation.x = -Math.PI / 2;
+marker.position.y = 0.06;
+npc.add(marker);
+
+// =========================================================
+// 5. КВЕСТЫ И ДИАЛОГИ
+// =========================================================
+const prompt = document.querySelector('#interact');
+const dialogue = document.querySelector('#dialogue');
+prompt.addEventListener('click', () => { if ((nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen) openDialogue(); });
+
+const lineEl = document.querySelector('#line'), nextBtn = document.querySelector('#nextLine');
+let money = 500;
+const moneyValue = document.querySelector('#moneyValue');
+const rewardToast = document.querySelector('#rewardToast');
+
+function updateMoney() { moneyValue.textContent = money.toLocaleString('en-US'); }
+function awardMissionReward() {
+  money += 2500;
+  updateMoney();
+  rewardToast.style.display = 'block';
+  setTimeout(() => { rewardToast.style.display = 'none'; }, 2600);
+}
+
+let dialogueOpen = false, nearNPC = false, nearClubNPC = false, activeContact = 'carl';
+let missionStage = 0;
+let cinematic = false, afterCinematic = null;
+
+const missionHud = document.querySelector('#missionHud');
+const cine = document.querySelector('#cinematic');
+const cineTitle = document.querySelector('#cineTitle');
+const cineText = document.querySelector('#cineText');
+const cineTag = document.querySelector('#cineTag');
+const cineButton = document.querySelector('#cineButton');
+const declineBtn = document.querySelector('#declineMission');
+
+const pointA = new THREE.Vector3(-11.5, 0, -10.5);
+const pointB = new THREE.Vector3( 11.5, 0,  10.5);
+const clubCheckPoint = new THREE.Vector3(-39.5, 0, 12.2);
+
+function makeQuestMarker(pos, color, label) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+  scene.add(g);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.09, 10, 28), mat(color));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.14;
+  g.add(ring);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 2.1, 8),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 })
+  );
+  beam.position.y = 1.1;
+  g.add(beam);
+
+  const spriteCanvas = document.createElement('canvas');
+  spriteCanvas.width = 256;
+  spriteCanvas.height = 96;
+  const ctx = spriteCanvas.getContext('2d');
+  ctx.fillStyle = '#102b3c';
+  ctx.roundRect(4, 4, 248, 88, 18);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 34px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, 128, 62);
+
+  const tex = new THREE.CanvasTexture(spriteCanvas);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  tag.position.y = 2.8;
+  tag.scale.set(2.2, 0.82, 1);
+  g.add(tag);
+
+  g.visible = false;
+  return g;
+}
+
+const markerA = makeQuestMarker(pointA, 0xffd05a, 'ТОЧКА 1');
+const markerB = makeQuestMarker(pointB, 0x68d8ff, 'ТОЧКА 2');
+const clubMarker = makeQuestMarker(clubCheckPoint, 0x4ef2c2, 'DJ-СЦЕНА');
+
+function updateMissionHud() {
+  if (missionStage === 0 || missionStage === 4 || missionStage === 8) {
+    missionHud.style.display = 'none';
+  } else {
+    missionHud.style.display = 'block';
+  }
+  const tasks = {
+    1: 'Миссия 1: доберись до точки 1',
+    2: 'Миссия 1: доберись до точки 2',
+    3: 'Миссия 1: вернись к Карлу',
+    5: 'Миссия 2: зайди в клуб «PULSE LOUNGE» и проверь DJ-сцену',
+    6: 'Миссия 2: вернись к управляющему у входа'
+  };
+  if (tasks[missionStage]) missionHud.textContent = tasks[missionStage];
+  markerA.visible = missionStage === 1;
+  markerB.visible = missionStage === 2;
+  clubMarker.visible = missionStage === 5;
+}
+
+function showCutscene(title, description, tag = 'ЗАДАНИЕ') {
+  cinematic = true;
+  cineTitle.textContent = title;
+  cineText.textContent = description;
+  cineTag.textContent = tag;
+  cine.style.display = 'flex';
+}
+
+function finishCutscene() {
+  cine.style.display = 'none';
+  cinematic = false;
+  if (afterCinematic) {
+    const fn = afterCinematic;
+    afterCinematic = null;
+    fn();
+  }
+}
+cineButton.addEventListener('click', finishCutscene);
+
+function beginMissionOne() {
+  missionStage = 1;
+  updateMissionHud();
+  closeDialogue();
+  showCutscene(
+    'Первое поручение',
+    'Карл попросил тебя проверить две точки района. Доберись до золотого маркера, затем до голубого и возвращайся к Карлу.',
+    'НОВАЯ МИССИЯ'
+  );
+}
+
+function beginMissionTwo() {
+  missionStage = 5;
+  updateMissionHud();
+  closeDialogue();
+  showCutscene(
+    'Вечер в PULSE LOUNGE',
+    'Управляющий просит проверить свет и DJ-пульт у сцены внутри нового лаунж-клуба. Зайди внутрь, подойди к бирюзовому маркеру и вернись.',
+    'НОВАЯ МИССИЯ'
+  );
+}
+
+function openDialogue() {
+  if (activeContact === 'shop') { openPanel('shop'); return; }
+  if (activeContact === 'ped') { openPedTalk(); return; }
+  dialogueOpen = true;
+  dialogue.style.display = 'block';
+  prompt.style.display = 'none';
+  declineBtn.style.display = 'none';
+
+  if (activeContact === 'carl') {
+    document.querySelector('#speaker').textContent = 'Карл';
+    if (missionStage === 0) {
+      lineEl.textContent = 'Йо, Сиджей! Есть небольшое дело. Обойди две отмеченные точки района и возвращайся ко мне. Хочешь взяться?';
+      nextBtn.textContent = 'Да, берусь';
+      declineBtn.style.display = 'inline-block';
+    } else if (missionStage === 3) {
+      lineEl.textContent = 'Отличная работа! Ты проверил обе точки. Спасибо, район теперь под контролем.';
+      nextBtn.textContent = 'Завершить миссию';
+    } else if (missionStage === 4) {
+      lineEl.textContent = 'Первая работа сделана. Загляни в новый лаунж-клуб на западе района — там управляющему нужна помощь.';
+      nextBtn.textContent = 'Понятно';
+    } else {
+      lineEl.textContent = 'Ты ещё не закончил поручение. Сначала выполни отмеченную цель.';
+      nextBtn.textContent = 'Понятно';
+    }
+  } else {
+    document.querySelector('#speaker').textContent = 'Управляющий клуба';
+    if (missionStage === 4) {
+      lineEl.textContent = 'Добро пожаловать в PULSE LOUNGE. Проверь DJ-пульт и свет на сцене внутри и возвращайся ко мне. Поможешь?';
+      nextBtn.textContent = 'Да, берусь';
+      declineBtn.style.display = 'inline-block';
+    } else if (missionStage === 6) {
+      lineEl.textContent = 'Отлично, звук и свет в порядке. Завершаем расчёт.';
+      nextBtn.textContent = 'Завершить миссию';
+    } else if (missionStage === 8) {
+      lineEl.textContent = 'Всё работает чётко. Заглядывай в любое время.';
+      nextBtn.textContent = 'Закрыть';
+    } else {
+      lineEl.textContent = 'Сначала закончи поручение Карла. Потом обсудим дела в клубе.';
+      nextBtn.textContent = 'Понятно';
+    }
+  }
+}
+
+function closeDialogue() {
+  if (typeof wpanel !== 'undefined') wpanel.style.display = 'none';
+  if (typeof releaseTalk === 'function') releaseTalk();
+  dialogueOpen = false;
+  dialogue.style.display = 'none';
+  declineBtn.style.display = 'none';
+}
+
+declineBtn.addEventListener('click', () => closeDialogue());
+nextBtn.addEventListener('click', () => {
+  if (activeContact === 'carl' && missionStage === 0) { beginMissionOne(); return; }
+  if (activeContact === 'carl' && missionStage === 3) {
+    missionStage = 4;
+    updateMissionHud();
+    awardMissionReward();
+    closeDialogue();
+    showCutscene(
+      'Миссия выполнена',
+      'Ты обошёл обе точки и вернулся к Карлу. Награда: $2,500. Теперь доступно поручение в клубе на западе.',
+      'ЗАДАНИЕ ЗАВЕРШЕНО'
+    );
+    return;
+  }
+  if (activeContact === 'club' && missionStage === 4) { beginMissionTwo(); return; }
+  if (activeContact === 'club' && missionStage === 6) {
+    missionStage = 8;
+    updateMissionHud();
+    awardMissionReward();
+    closeDialogue();
+    showCutscene(
+      'Миссия выполнена',
+      'Ты проверил DJ-сцену в PULSE LOUNGE и вернулся к управляющему. Награда: $2,500.',
+      'ЗАДАНИЕ ЗАВЕРШЕНО'
+    );
+    return;
+  }
+  closeDialogue();
+});
+
+// =========================================================
+// 6. КЛУБ «PULSE LOUNGE»
+// =========================================================
+const club = new THREE.Group();
+club.position.set(-38.5, 0, 13.5);
+club.rotation.y = Math.PI / 2;
+scene.add(club);
+
+const clubManager = new THREE.Group();
+clubManager.position.set(-29.2, 0, 16.2);
+scene.add(clubManager);
+
+const managerSkin = mat(0x9a684b, 0.8), managerSuit = mat(0x1f2433, 0.65), managerShirt = mat(0xf2efe9, 0.85), managerShoes = mat(0x14151c, 0.6);
+function managerPart(geo, material, x, y, z) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  clubManager.add(m);
+  return m;
+}
+managerPart(new THREE.BoxGeometry(0.24, 0.8, 0.28), managerSuit, -0.16, 0.52, 0);
+managerPart(new THREE.BoxGeometry(0.24, 0.8, 0.28), managerSuit,  0.16, 0.52, 0);
+managerPart(new THREE.BoxGeometry(0.28, 0.14, 0.4), managerShoes, -0.16, 0.1, -0.03);
+managerPart(new THREE.BoxGeometry(0.28, 0.14, 0.4), managerShoes,  0.16, 0.1, -0.03);
+managerPart(new THREE.BoxGeometry(0.72, 0.82, 0.38), managerShirt, 0, 1.35, 0);
+managerPart(new THREE.BoxGeometry(0.18, 0.68, 0.2), managerSuit, -0.48, 1.35, 0);
+managerPart(new THREE.BoxGeometry(0.18, 0.68, 0.2), managerSuit,  0.48, 1.35, 0);
+managerPart(new THREE.SphereGeometry(0.27, 12, 10), managerSkin, 0, 2.12, 0);
+managerPart(new THREE.BoxGeometry(0.58, 0.12, 0.32), managerSuit, 0, 2.39, 0);
+
+const loungeWall = mat(0x191d26, 0.82);
+const loungeFloor = mat(0x262b36, 0.65);
+const woodAccent = mat(0x5c3b24, 0.78);
+const brass = mat(0xc89d54, 0.35, 0.6);
+const darkMetal = mat(0x111318, 0.5, 0.5);
+const tealBooth = mat(0x1f5c63, 0.8);
+const creamSeat = mat(0xd8cfc2, 0.75);
+const neonTeal = emissiveMat(0x38f2d2, 0x16b89e, 1.35);
+const neonAmber = emissiveMat(0xffb454, 0xe08624, 1.25);
+
+function clubBox(x, y, z, w, h, d, material, collide = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  club.add(m);
+  if (collide) {
+    addCollider(club.position.x + z, y, club.position.z - x, d, h, w);
+  }
+  return m;
+}
+function clubCylinder(x, y, z, r, h, material) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 18), material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  club.add(m);
+  return m;
+}
+
+clubBox(0, 0.1, 0, 14, 0.2, 16, loungeFloor, false);
+clubBox(0, 3.3, -8.0, 14, 6.4, 0.5, loungeWall);
+clubBox(-7.0, 3.3, 0, 0.5, 6.4, 16, loungeWall);
+clubBox( 7.0, 3.3, 0, 0.5, 6.4, 16, loungeWall);
+
+clubBox(-4.9, 3.3, 8.0, 4.2, 6.4, 0.5, loungeWall);
+clubBox( 4.9, 3.3, 8.0, 4.2, 6.4, 0.5, loungeWall);
+clubBox(0, 5.5, 8.0, 4.2, 2.0, 0.5, loungeWall, false);
+clubBox(0, 6.65, 0, 14.4, 0.35, 16.4, darkMetal, false);
+
+clubBox(0, 4.35, 8.85, 6.2, 0.22, 1.8, brass, false);
+for (const x of [-6.4, -3.1, 3.1, 6.4]) {
+  clubBox(x, 3.2, 8.35, 0.22, 6.2, 0.3, brass);
+}
+clubBox(0, 6.35, 8.35, 11.6, 0.16, 0.18, neonTeal, false);
+
+const clubSignCanvas = document.createElement('canvas');
+clubSignCanvas.width = 768;
+clubSignCanvas.height = 176;
+const csCtx = clubSignCanvas.getContext('2d');
+csCtx.fillStyle = '#121620';
+csCtx.fillRect(0, 0, 768, 176);
+csCtx.strokeStyle = '#38f2d2';
+csCtx.lineWidth = 6;
+csCtx.strokeRect(10, 10, 748, 156);
+csCtx.font = 'bold 76px Arial';
+csCtx.textAlign = 'center';
+csCtx.fillStyle = '#ffffff';
+csCtx.fillText('PULSE LOUNGE', 384, 112);
+
+const clubSignTex = new THREE.CanvasTexture(clubSignCanvas);
+const clubSign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 1.95), new THREE.MeshBasicMaterial({ map: clubSignTex }));
+clubSign.position.set(0, 5.35, 8.42);
+club.add(clubSign);
+
+clubBox(0, 0.12, 8.6, 3.8, 0.05, 2.6, woodAccent, false);
+for (const x of [-2.15, 2.15]) clubBox(x, 2.25, 8.32, 0.14, 4.3, 0.16, neonTeal, false);
+
+clubBox(0, 0.42, -5.4, 9.2, 0.64, 3.4, darkMetal);
+clubBox(0, 0.78, -5.4, 9.0, 0.08, 3.2, woodAccent, false);
+clubBox(0, 2.35, -7.65, 8.4, 2.6, 0.2, woodAccent, false);
+clubBox(0, 3.75, -7.5, 8.2, 0.14, 0.14, neonAmber, false);
+
+clubBox(0, 1.25, -4.4, 2.8, 0.95, 1.0, darkMetal);
+clubBox(0, 1.76, -4.4, 2.95, 0.09, 1.1, brass, false);
+clubCylinder(-0.75, 1.84, -4.4, 0.34, 0.06, neonTeal);
+clubCylinder( 0.75, 1.84, -4.4, 0.34, 0.06, neonAmber);
+clubBox(-1.65, 2.1, -4.7, 0.55, 0.85, 0.55, darkMetal, false);
+clubBox( 1.65, 2.1, -4.7, 0.55, 0.85, 0.55, darkMetal, false);
+
+clubBox(-5.2, 0.68, 0.8, 1.5, 1.16, 6.4, darkMetal);
+clubBox(-5.2, 1.3,  0.8, 1.7, 0.12, 6.6, brass, false);
+clubBox(-6.65, 2.35, 0.8, 0.35, 2.4, 6.0, woodAccent, false);
+for (const z of [-1.4, 0.8, 3.0]) {
+  clubCylinder(-3.85, 0.52, z, 0.24, 0.84, darkMetal);
+  clubCylinder(-3.85, 0.98, z, 0.34, 0.12, creamSeat);
+}
+
+for (const z of [-2.2, 2.4]) {
+  clubBox(5.1, 0.58, z, 2.2, 0.96, 2.6, tealBooth);
+  clubBox(4.35, 0.42, z, 0.75, 0.64, 2.2, creamSeat, false);
+  clubCylinder(3.1, 0.52, z, 0.65, 0.08, brass);
+  clubCylinder(3.1, 0.28, z, 0.12, 0.48, darkMetal);
+}
+
+const clubLights = [];
+for (const [x, z, color, emiss] of [
+  [-3.2, -2.5, 0x38f2d2, neonTeal],
+  [ 3.2, -2.5, 0xffb454, neonAmber],
+  [ 0.0,  0.5, 0x38f2d2, neonTeal],
+  [ 0.0,  4.2, 0xffb454, neonAmber]
+]) {
+  const lamp = new THREE.PointLight(color, 2.4, 13);
+  lamp.position.set(x, 5.1, z);
+  club.add(lamp);
+  clubLights.push(lamp);
+
+  clubCylinder(x, 6.1, z, 0.04, 0.9, darkMetal);
+  clubBox(x, 5.55, z, 0.65, 0.18, 0.65, emiss, false);
+}
+
+// =========================================================
+// 7. ПЕРИФЕРИЙНАЯ ЗАСТРОЙКА ПО КВАРТАЛАМ
+// =========================================================
+const buildingConfigs = [
+  [-39.0, -39.0, 12.4, 12.4, 7.2, 0x81766d, '#81766d', '#4f4640', 'S'],
+  [-13.5, -39.5, 11.4, 12.2, 6.4, 0x9a7660, '#9a7660', '#5c4537', 'S'],
+  [ 13.5, -39.5, 11.4, 12.2, 8.4, 0x777d86, '#777d86', '#464b52', 'S'],
+  [ 39.0, -39.0, 12.4, 12.4, 6.8, 0x9b8067, '#9b8067', '#5c4b3b', 'S'],
+
+  [-39.5, -13.5, 12.2, 11.4, 6.4, 0x777b83, '#777b83', '#45484f', 'E'],
+  [ 39.5, -13.5, 12.2, 11.4, 8.4, 0x8c7068, '#8c7068', '#52403b', 'W'],
+  [ 39.5,  13.5, 12.2, 11.4, 7.4, 0x7f858d, '#7f858d', '#494e54', 'W'],
+
+  [-39.0,  39.0, 12.4, 12.4, 7.2, 0x8b8178, '#8b8178', '#524b45', 'N'],
+  [-13.5,  39.5, 11.4, 12.2, 6.4, 0x9a806d, '#9a806d', '#5c4b3f', 'N'],
+  [ 13.5,  39.5, 11.4, 12.2, 6.8, 0x82766c, '#82766c', '#4d453f', 'N'],
+  [ 39.0,  39.0, 12.4, 12.4, 8.4, 0x747c82, '#747c82', '#42474b', 'N']
+];
+
+for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
+  const bGroup = new THREE.Group();
+  bGroup.position.set(x, 0, z);
+  scene.add(bGroup);
+
+  const facadeTex = makeFacadeTexture(hexBase, hexTrim, '#ffe8a3', '#293442', 4, 3);
+  const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.78 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), mat(0x3c3836, 0.9));
+  base.position.y = 0.225;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  bGroup.add(base);
+
+  const mainMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
+  mainMesh.position.y = 0.45 + h / 2;
+  mainMesh.castShadow = true;
+  mainMesh.receiveShadow = true;
+  bGroup.add(mainMesh);
+  addCollider(x, 0.45 + h / 2, z, w, h + 0.45, d);
+
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.26, d + 0.55), mat(0x47413e, 0.82));
+  cornice.position.y = 0.45 + h + 0.13;
+  cornice.castShadow = true;
+  bGroup.add(cornice);
+
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, d + 0.25), mat(0x56504c, 0.85));
+  parapet.position.y = 0.45 + h + 0.45;
+  parapet.castShadow = true;
+  bGroup.add(parapet);
+
+  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 1.1, d * 0.34), mat(0x635d58, 0.85));
+  penthouse.position.set(-w * 0.16, 0.45 + h + 0.95, -d * 0.14);
+  penthouse.castShadow = true;
+  bGroup.add(penthouse);
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 1.15), mat(0x2d323b, 0.6));
+  if (face === 'S') canopy.position.set(0, 2.35, d / 2 + 0.55);
+  if (face === 'N') canopy.position.set(0, 2.35, -d / 2 - 0.55);
+  if (face === 'E') {
+    canopy.rotation.y = Math.PI / 2;
+    canopy.position.set(w / 2 + 0.55, 2.35, 0);
+  }
+  if (face === 'W') {
+    canopy.rotation.y = Math.PI / 2;
+    canopy.position.set(-w / 2 - 0.55, 2.35, 0);
+  }
+  canopy.castShadow = true;
+  bGroup.add(canopy);
+}
+
+// =========================================================
+// 8. ИИ ПЕШЕХОДОВ, НЕВИДИМОЕ ХП, РЕАКЦИИ, RAGDOLL И ОПТИМИЗАЦИЯ
+// =========================================================
+const pedNodes = [];
+function addPedNode(x, z, type = 'corner', tag = '') {
+  const id = pedNodes.length;
+  pedNodes.push({ id, x, z, type, tag, neighbors: [] });
+  return id;
+}
+
+const walkX = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
+const walkZ = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
+const gridNodeIds = Array.from({ length: 8 }, () => Array(8).fill(-1));
+
+for (let ix = 0; ix < 8; ix++) {
+  for (let iz = 0; iz < 8; iz++) {
+    gridNodeIds[ix][iz] = addPedNode(walkX[ix], walkZ[iz], 'corner');
+  }
+}
+
+function connectNodes(a, b) {
+  if (a < 0 || b < 0 || a === b) return;
+  if (!pedNodes[a].neighbors.includes(b)) pedNodes[a].neighbors.push(b);
+  if (!pedNodes[b].neighbors.includes(a)) pedNodes[b].neighbors.push(a);
+}
+
+for (let ix = 0; ix < 8; ix++) {
+  for (let iz = 0; iz < 8; iz++) {
+    if (ix + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix + 1][iz]);
+    if (iz + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix][iz + 1]);
+  }
+}
+
+const doorSpots = [
+  { x: -13.5, z: -13.2, nearIx: 2, nearIz: 3, tag: 'house' },
+  { x:  13.5, z: -11.8, nearIx: 5, nearIz: 3, tag: 'house' },
+  { x: -11.2, z:  14.0, nearIx: 3, nearIz: 4, tag: 'house' },
+  { x:  13.5, z:  17.2, nearIx: 5, nearIz: 4, tag: 'house' },
+  { x:  -13.5, z: -32.2, nearIx: 2, nearIz: 1, tag: 'building' },
+  { x:   13.5, z: -32.2, nearIx: 5, nearIz: 1, tag: 'building' },
+  { x:  -13.5, z:  32.2, nearIx: 2, nearIz: 6, tag: 'building' },
+  { x:   13.5, z:  32.2, nearIx: 5, nearIz: 6, tag: 'building' },
+  { x:  -29.8, z:  13.5, nearIx: 1, nearIz: 4, tag: 'club_entrance' }
+];
+
+for (const ds of doorSpots) {
+  const nId = addPedNode(ds.x, ds.z, 'door', ds.tag);
+  connectNodes(nId, gridNodeIds[ds.nearIx][ds.nearIz]);
+}
+
+const pedPresets = [
+  { skin: 0xd9a17c, top: 0x3a6ea5, accent: 0xf4f1ea, pants: 0x263244, shoe: 0x1d1f24, hair: 0x2c2018, style: 'jacket', hat: 'none', hairStyle: 'short', bag: 'backpack', glasses: false, shortSleeves: false, heightScale: 1.02, buildScale: 1.0 },
+  { skin: 0x7b4b32, top: 0xd96b43, accent: 0x23272e, pants: 0x2b3d59, shoe: 0xf0eee9, hair: 0x171414, style: 'hoodie', hat: 'cap', hairStyle: 'short', bag: 'none', glasses: false, shortSleeves: false, heightScale: 0.99, buildScale: 1.03 },
+  { skin: 0xe6b896, top: 0x4b8b6f, accent: 0xe8dfc8, pants: 0x3b3835, shoe: 0x222021, hair: 0x5c3824, style: 'polo', hat: 'none', hairStyle: 'bun', bag: 'none', glasses: true, shortSleeves: true, heightScale: 0.95, buildScale: 0.93 },
+  { skin: 0xa66e4e, top: 0x2d313c, accent: 0x59b8a8, pants: 0x4c5361, shoe: 0x18191f, hair: 0x1c1817, style: 'jacket', hat: 'beanie', hairStyle: 'short', bag: 'backpack', glasses: false, shortSleeves: false, heightScale: 1.04, buildScale: 1.02 },
+  { skin: 0xf0c7a8, top: 0xc99649, accent: 0x2d2926, pants: 0x233852, shoe: 0x2a2421, hair: 0x7a5436, style: 'polo', hat: 'none', hairStyle: 'short', bag: 'none', glasses: true, shortSleeves: true, heightScale: 0.97, buildScale: 0.95 },
+  { skin: 0x693c26, top: 0x7a4968, accent: 0xf2ece1, pants: 0x24262b, shoe: 0xd9d7d0, hair: 0x151313, style: 'hoodie', hat: 'none', hairStyle: 'bun', bag: 'none', glasses: false, shortSleeves: false, heightScale: 0.96, buildScale: 0.94 }
+];
+
+const pedestrians = [];
+const PED_COUNT = 14;
+const PED_DESPAWN_DIST = 44; // Исчезают при отходе игрока дальше 44 м для оптимизации
+
+function makeReactionSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 84;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  sprite.position.set(0, 2.38, 0);
+  sprite.scale.set(1.9, 0.62, 1);
+  sprite.visible = false;
+  return { sprite, canvas, ctx, tex };
+}
+
+function setReactionText(ped, text) {
+  const r = ped.reaction;
+  const { ctx, canvas, tex, sprite } = r;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#122230e6';
+  ctx.beginPath();
+  ctx.roundRect(8, 10, canvas.width - 16, canvas.height - 20, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#ffd36b';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+  tex.needsUpdate = true;
+  sprite.visible = true;
+  ped.reactionTimer = 1.65;
+}
+
+function isPointHiddenFromPlayer(x, z, playerPos, playerYaw, minDistance = 24) {
+  const dx = x - playerPos.x;
+  const dz = z - playerPos.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < minDistance) return false;
+  if (dist > 36) return true;
+
+  const forwardX = -Math.sin(playerYaw);
+  const forwardZ = -Math.cos(playerYaw);
+  const dot = (dx / dist) * forwardX + (dz / dist) * forwardZ;
+  return dot < 0.15;
+}
+
+function isSpotClearOfPeople(x, z, excludePed = null) {
+  if (Math.hypot(x - npc.position.x, z - npc.position.z) < 1.6) return false;
+  if (Math.hypot(x - clubManager.position.x, z - clubManager.position.z) < 1.6) return false;
+  for (const other of pedestrians) {
+    if (other === excludePed) continue;
+    if (Math.hypot(x - other.pos.x, z - other.pos.z) < 1.5) return false;
+  }
+  return !collidesAt(x, z, 0.32);
+}
+
+function pickHiddenSpawnNode(playerPos, playerYaw, excludePed = null) {
+  const candidates = pedNodes.filter(n =>
+    isPointHiddenFromPlayer(n.x, n.z, playerPos, playerYaw, 23) &&
+    isSpotClearOfPeople(n.x, n.z, excludePed)
+  );
+  if (candidates.length > 0) {
+    const doorCandidates = candidates.filter(n => n.type === 'door');
+    const pool = (doorCandidates.length > 0 && Math.random() < 0.45) ? doorCandidates : candidates;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  let best = pedNodes[0], maxD = -1;
+  for (const n of pedNodes) {
+    const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
+    if (d > maxD && isSpotClearOfPeople(n.x, n.z, excludePed)) {
+      maxD = d;
+      best = n;
+    }
+  }
+  return best;
+}
+
+function chooseNextNode(ped) {
+  const cur = pedNodes[ped.currentNode];
+  if (!cur || cur.neighbors.length === 0) return ped.currentNode;
+  const options = cur.neighbors.filter(id => id !== ped.prevNode);
+  const pool = options.length > 0 ? options : cur.neighbors;
+
+  if (ped.goalTag === 'club') {
+    let bestId = pool[0], bestDist = Infinity;
+    for (const id of pool) {
+      const n = pedNodes[id];
+      const d = Math.hypot(n.x - (-29.8), n.z - 13.5) + Math.random() * 8;
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = id;
+      }
+    }
+    return bestId;
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function resetPedLimbs(ped) {
+  ped.model.rig.rotation.set(0, ped.yaw, 0);
+  ped.model.rig.position.y = 0;
+  ped.model.upperBody.rotation.set(0, 0, 0);
+  ped.model.head.rotation.set(0, 0, 0);
+  ped.model.leftLeg.hip.rotation.set(0, 0, 0);
+  ped.model.leftLeg.knee.rotation.set(0, 0, 0);
+  ped.model.rightLeg.hip.rotation.set(0, 0, 0);
+  ped.model.rightLeg.knee.rotation.set(0, 0, 0);
+  ped.model.leftArm.shoulder.rotation.set(0, 0, 0);
+  ped.model.leftArm.elbow.rotation.set(0, 0, 0);
+  ped.model.rightArm.shoulder.rotation.set(0, 0, 0);
+  ped.model.rightArm.elbow.rotation.set(0, 0, 0);
+}
+
+function respawnPedestrianHidden(ped, playerPos, playerYaw) {
+  const nextSpawn = pickHiddenSpawnNode(playerPos, playerYaw, ped);
+  ped.pos.set(nextSpawn.x, 0, nextSpawn.z);
+  ped.velX = 0;
+  ped.velY = 0;
+  ped.velZ = 0;
+  ped.hp = ped.maxHp;
+  ped.currentNode = nextSpawn.id;
+  ped.prevNode = -1;
+  ped.targetNode = chooseNextNode(ped);
+  ped.state = 'WALK';
+  ped.stateTimer = 10 + Math.random() * 14;
+  ped.reactionTimer = 0;
+  ped.reaction.sprite.visible = false;
+  ped.ragdoll = null;
+  ped.model.rig.visible = true;
+  resetPedLimbs(ped);
+  ped.model.rig.position.copy(ped.pos);
+}
+
+function initPedestrians() {
+  const startPos = new THREE.Vector3(0, 0, 8.5);
+  for (let i = 0; i < PED_COUNT; i++) {
+    const preset = pedPresets[i % pedPresets.length];
+    const model = buildPedestrianModel(preset);
+    const reaction = makeReactionSprite();
+    model.rig.add(reaction.sprite);
+    scene.add(model.rig);
+
+    const spawnNode = pickHiddenSpawnNode(startPos, 0);
+    const ped = {
+      model,
+      reaction,
+      pos: new THREE.Vector3(spawnNode.x, 0, spawnNode.z),
+      velX: 0,
+      velY: 0,
+      velZ: 0,
+      yaw: Math.random() * Math.PI * 2,
+      speed: 1.55 + Math.random() * 0.55,
+      walkCycle: Math.random() * Math.PI * 2,
+      maxHp: 60,
+      hp: 60,
+      currentNode: spawnNode.id,
+      prevNode: -1,
+      targetNode: -1,
+      state: 'WALK', // 'WALK' | 'IDLE' | 'AVOID' | 'HURT' | 'DEAD'
+      stateTimer: 8 + Math.random() * 14,
+      reactionTimer: 0,
+      goalTag: i % 4 === 0 ? 'club' : 'stroll',
+      headYaw: 0,
+      ragdoll: null
+    };
+    ped.targetNode = chooseNextNode(ped);
+    const tNode = pedNodes[ped.targetNode];
+    ped.yaw = Math.atan2(-(tNode.x - ped.pos.x), -(tNode.z - ped.pos.z));
+    model.rig.position.copy(ped.pos);
+    model.rig.rotation.y = ped.yaw;
+    pedestrians.push(ped);
+  }
+}
+initPedestrians();
+
+// =========================================================
+// 9. УДАР РУКОЙ, РЕАКЦИИ НПС И RAGDOLL-ПАДЕНИЕ
+// =========================================================
+const hurtPhrases = ['Ай! Зачем?!', 'Эй, потише!', 'Ты что творишь?!', 'Больно же!', 'Отстань!'];
+let punchAnimTimer = 0;
+let punchCooldown = 0;
+let punchHitApplied = false;
+
+function triggerPunch() {
+  if (inv.current) { if (!dialogueOpen && !cinematic) fireWeapon(); return; }
+  if (dialogueOpen || cinematic || punchCooldown > 0) return;
+  punchAnimTimer = 0.28;
+  punchCooldown = 0.42;
+  punchHitApplied = false;
+}
+
+function applyPunchHit() {
+  const reach = 2.15;
+  const hitCenterX = player.pos.x - Math.sin(player.yaw) * 1.05;
+  const hitCenterZ = player.pos.z - Math.cos(player.yaw) * 1.05;
+
+  let bestPed = null;
+  let bestDist = reach;
+  for (const ped of pedestrians) {
+    if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+    const d = Math.hypot(ped.pos.x - hitCenterX, ped.pos.z - hitCenterZ);
+    if (d < bestDist) {
+      bestDist = d;
+      bestPed = ped;
+    }
+  }
+  if (!bestPed) return;
+
+  const kbX = -Math.sin(player.yaw);
+  const kbZ = -Math.cos(player.yaw);
+  const dmg = 25;
+  bestPed.hp -= dmg;
+  spawnBlood(bestPed.pos.x, 1.4, bestPed.pos.z, -Math.sin(player.yaw), -Math.cos(player.yaw), 5);
+
+  if (bestPed.hp > 0) {
+    // Живой отклик на удар: отшатывание, поворот на игрока, мимика/наклон и фраза
+    bestPed.state = 'HURT';
+    bestPed.stateTimer = 1.15;
+    bestPed.velX = kbX * 4.2;
+    bestPed.velZ = kbZ * 4.2;
+    bestPed.model.upperBody.rotation.x = -0.32;
+    bestPed.model.head.rotation.x = 0.25;
+    setReactionText(bestPed, hurtPhrases[Math.floor(Math.random() * hurtPhrases.length)]);
+  } else {
+    // Смерть: запуск физико-процедурного ragdoll
+    bestPed.state = 'DEAD'; makePool(bestPed);
+    bestPed.reaction.sprite.visible = false;
+    bestPed.velX = kbX * 6.4;
+    bestPed.velY = 3.1;
+    bestPed.velZ = kbZ * 6.4;
+    const fallSign = (Math.abs(kbX) > Math.abs(kbZ)) ? (kbX >= 0 ? -1 : 1) : (kbZ >= 0 ? 1 : -1);
+    bestPed.ragdoll = {
+      fallAxis: Math.abs(kbX) > Math.abs(kbZ) ? 'z' : 'x',
+      targetFall: fallSign * (Math.PI * 0.48),
+      fallVel: fallSign * 5.8,
+      spinVel: (Math.random() - 0.5) * 4.5,
+      settled: false,
+      limbPhase: Math.random() * 6
+    };
+  }
+}
+
+document.querySelector('#punchBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  triggerPunch();
+});
+
+// =========================================================
+// 10. УПРАВЛЕНИЕ, КАМЕРА И ОСНОВНОЙ ЦИКЛ
+// =========================================================
+const player = {
+  pos: new THREE.Vector3(0, 0, 8.5),
+  yaw: 0,
+  pitch: 0,
+  modelYaw: 0,
+  speed: 5.5,
+  thirdPerson: false,
+  walkCycle: 0
+};
+
+const camToggleBtn = document.querySelector('#camToggle');
+const crossEl = document.querySelector('#cross');
+
+function setCameraMode(isThirdPerson) {
+  player.thirdPerson = isThirdPerson;
+  cj.rig.visible = isThirdPerson;
+  crossEl.style.opacity = isThirdPerson ? '0.35' : '0.8';
+  camToggleBtn.textContent = isThirdPerson ? 'Вид: 3-е лицо (V)' : 'Вид: 1-е лицо (V)';
+}
+
+camToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setCameraMode(!player.thirdPerson);
+});
+
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyV' && !dialogueOpen && !cinematic) {
+    setCameraMode(!player.thirdPerson);
+  }
+  if (e.code === 'KeyF' && !dialogueOpen && !cinematic) {
+    triggerPunch();
+  }
+  if (e.code === 'KeyE' && (nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen && !cinematic) openDialogue();
+  if (e.code === 'Escape' && dialogueOpen) closeDialogue();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+
+let locked = false;
+renderer.domElement.addEventListener('click', () => {
+  if (matchMedia('(pointer:fine)').matches && !dialogueOpen && !cinematic) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+document.addEventListener('pointerlockchange', () => locked = document.pointerLockElement === renderer.domElement);
+document.addEventListener('mousemove', e => {
+  if (locked && !dialogueOpen && !cinematic) {
+    player.yaw -= e.movementX * 0.002;
+    player.pitch -= e.movementY * 0.002;
+    player.pitch = THREE.MathUtils.clamp(player.pitch, -1.25, 1.25);
+  }
+});
+
+let joyX = 0, joyY = 0, stickPointer = null;
+const stick = document.querySelector('#stick'), knob = document.querySelector('#knob');
+function stickMove(e) {
+  const r = stick.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy), max = 39, k = Math.min(1, max / (len || 1));
+  joyX = dx * k / max;
+  joyY = dy * k / max;
+  knob.style.left = `calc(50% + ${joyX * 39}px)`;
+  knob.style.top = `calc(50% + ${joyY * 39}px)`;
+}
+stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); });
+stick.addEventListener('pointermove', e => { if (e.pointerId === stickPointer) stickMove(e); });
+function stickEnd(e) { if (e.pointerId === stickPointer) { stickPointer = null; joyX = joyY = 0; knob.style.left = '50%'; knob.style.top = '50%'; } }
+stick.addEventListener('pointerup', stickEnd);
+stick.addEventListener('pointercancel', stickEnd);
+
+let lookPointer = null, lastX = 0, lastY = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch' && e.clientX > innerWidth * 0.42) {
+    lookPointer = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerId === lookPointer) {
+    player.yaw -= (e.clientX - lastX) * 0.005;
+    player.pitch -= (e.clientY - lastY) * 0.005;
+    player.pitch = THREE.MathUtils.clamp(player.pitch, -1.25, 1.25);
+    lastX = e.clientX;
+    lastY = e.clientY;
+  }
+});
+renderer.domElement.addEventListener('pointerup', e => { if (e.pointerId === lookPointer) lookPointer = null; });
+
+function collidesAt(x, z, radius = 0.34) {
+  const bodyBottom = 0.12, bodyTop = 1.78;
+  for (const c of collisionBoxes) {
+    if (c.maxY < bodyBottom || c.minY > bodyTop) continue;
+    if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
+  }
+  return false;
+}
+
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+function updateRagdoll(ped, dt) {
+  const rd = ped.ragdoll;
+  if (!rd) return;
+
+  // Гравитация и горизонтальное скольжение
+  ped.velY -= 16.5 * dt;
+  const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
+  const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+  if (!collidesAt(nextX, ped.pos.z, 0.3)) ped.pos.x = nextX; else ped.velX *= -0.35;
+  if (!collidesAt(ped.pos.x, nextZ, 0.3)) ped.pos.z = nextZ; else ped.velZ *= -0.35;
+
+  ped.pos.y += ped.velY * dt;
+  if (ped.pos.y <= 0) {
+    ped.pos.y = 0;
+    if (Math.abs(ped.velY) > 1.2) {
+      ped.velY = -ped.velY * 0.25;
+      rd.fallVel += (Math.random() - 0.5) * 2.2;
+    } else {
+      ped.velY = 0;
+      rd.settled = true;
+    }
+    ped.velX *= Math.pow(0.08, dt);
+    ped.velZ *= Math.pow(0.08, dt);
+  }
+
+  // Заваливание корпуса на землю и свободное свисание конечностей
+  if (rd.fallAxis === 'x') {
+    ped.model.rig.rotation.x = THREE.MathUtils.lerp(ped.model.rig.rotation.x, rd.targetFall, Math.min(1, dt * 8.5));
+  } else {
+    ped.model.rig.rotation.z = THREE.MathUtils.lerp(ped.model.rig.rotation.z, rd.targetFall, Math.min(1, dt * 8.5));
+  }
+  ped.model.rig.rotation.y += rd.spinVel * dt * (rd.settled ? 0.1 : 0.8);
+
+  const groundLift = Math.abs(Math.sin(rd.fallAxis === 'x' ? ped.model.rig.rotation.x : ped.model.rig.rotation.z)) * 0.26;
+  ped.model.rig.position.set(ped.pos.x, ped.pos.y + groundLift, ped.pos.z);
+
+  const damp = rd.settled ? 0.9 : 0.96;
+  const flop = rd.settled ? 0 : Math.sin(rd.limbPhase + ped.pos.y * 8) * 0.25;
+  ped.model.leftLeg.hip.rotation.x = ped.model.leftLeg.hip.rotation.x * damp + 0.35 * (1 - damp) + flop;
+  ped.model.rightLeg.hip.rotation.x = ped.model.rightLeg.hip.rotation.x * damp - 0.42 * (1 - damp) - flop;
+  ped.model.leftLeg.knee.rotation.x = ped.model.leftLeg.knee.rotation.x * damp + 0.45 * (1 - damp);
+  ped.model.rightLeg.knee.rotation.x = ped.model.rightLeg.knee.rotation.x * damp + 0.3 * (1 - damp);
+
+  ped.model.leftArm.shoulder.rotation.x = ped.model.leftArm.shoulder.rotation.x * damp - 0.85 * (1 - damp) - flop;
+  ped.model.rightArm.shoulder.rotation.x = ped.model.rightArm.shoulder.rotation.x * damp - 0.55 * (1 - damp) + flop;
+  ped.model.leftArm.elbow.rotation.x = ped.model.leftArm.elbow.rotation.x * damp - 0.4 * (1 - damp);
+  ped.model.rightArm.elbow.rotation.x = ped.model.rightArm.elbow.rotation.x * damp - 0.25 * (1 - damp);
+  ped.model.head.rotation.x = ped.model.head.rotation.x * damp + 0.35 * (1 - damp);
+}
+
+function updatePedestrians(dt, elapsed) {
+  for (let i = 0; i < pedestrians.length; i++) {
+    const ped = pedestrians[i];
+    const distToPlayer = Math.hypot(ped.pos.x - player.pos.x, ped.pos.z - player.pos.z);
+
+    // Оптимизация: когда игрок отходит дальше PED_DESPAWN_DIST, пешеход скрывается и при возможности тихо переносится в скрытый узел
+    if (distToPlayer > PED_DESPAWN_DIST) {
+      if (ped.state === 'DEAD') {
+        respawnPedestrianHidden(ped, player.pos, player.yaw);
+        continue;
+      }
+      if (ped.model.rig.visible) {
+        ped.model.rig.visible = false;
+      }
+      if (distToPlayer > 56 && isPointHiddenFromPlayer(ped.pos.x, ped.pos.z, player.pos, player.yaw, 25)) {
+        respawnPedestrianHidden(ped, player.pos, player.yaw);
+      }
+      continue;
+    }
+
+    if (!ped.model.rig.visible) {
+      ped.model.rig.visible = true;
+    }
+
+    // Таймер облачка реакции над головой
+    if (ped.reaction.sprite.visible) {
+      ped.reactionTimer -= dt;
+      if (ped.reactionTimer <= 0) {
+        ped.reaction.sprite.visible = false;
+      }
+    }
+
+    if (ped.state === 'DEAD') {
+      updateRagdoll(ped, dt);
+      continue;
+    }
+
+    if (distToPlayer < 1.35 && ped.state !== 'HURT') {
+      ped.state = 'AVOID';
+      ped.stateTimer = 0.9;
+    }
+
+    ped.stateTimer -= dt;
+    let curSpeed = 0;
+    let dirX = 0;
+    let dirZ = 0;
+
+    if (ped.state === 'HURT') {
+      // Отбрасывание и восстановление после удара
+      const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
+      const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+      if (!collidesAt(nextX, ped.pos.z, 0.28)) ped.pos.x = nextX;
+      if (!collidesAt(ped.pos.x, nextZ, 0.28)) ped.pos.z = nextZ;
+      ped.velX *= Math.pow(0.02, dt);
+      ped.velZ *= Math.pow(0.02, dt);
+
+      const lookAtPlayerYaw = Math.atan2(-(player.pos.x - ped.pos.x), -(player.pos.z - ped.pos.z));
+      ped.yaw = lerpAngle(ped.yaw, lookAtPlayerYaw, Math.min(1, dt * 10));
+      ped.model.upperBody.rotation.x = THREE.MathUtils.lerp(ped.model.upperBody.rotation.x, -0.04, Math.min(1, dt * 5));
+      ped.model.head.rotation.x = THREE.MathUtils.lerp(ped.model.head.rotation.x, 0, Math.min(1, dt * 5));
+
+      if (ped.stateTimer <= 0) {
+        ped.state = 'WALK';
+        ped.stateTimer = 8 + Math.random() * 12;
+      }
+    } else if (ped.state === 'IDLE') {
+      ped.headYaw = Math.sin(elapsed * 1.6 + i * 2.1) * 0.45;
+      if (ped.stateTimer <= 0) {
+        ped.state = 'WALK';
+        ped.stateTimer = 12 + Math.random() * 18;
+      }
+    } else if (ped.state === 'AVOID') {
+      const awayX = ped.pos.x - player.pos.x;
+      const awayZ = ped.pos.z - player.pos.z;
+      const len = Math.hypot(awayX, awayZ) || 1;
+      dirX = (awayX / len) * 0.7 + (-awayZ / len) * 0.7;
+      dirZ = (awayZ / len) * 0.7 + (awayX / len) * 0.7;
+      const nLen = Math.hypot(dirX, dirZ) || 1;
+      dirX /= nLen;
+      dirZ /= nLen;
+      curSpeed = ped.speed * 0.85;
+
+      const lookAtPlayerYaw = Math.atan2(-(player.pos.x - ped.pos.x), -(player.pos.z - ped.pos.z));
+      let relHead = ((lookAtPlayerYaw - ped.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (relHead < -Math.PI) relHead += Math.PI * 2;
+      ped.headYaw = THREE.MathUtils.clamp(relHead, -0.75, 0.75);
+
+      if (ped.stateTimer <= 0 && distToPlayer >= 1.55) {
+        ped.state = 'WALK';
+        ped.stateTimer = 10 + Math.random() * 15;
+      }
+    } else {
+      ped.headYaw *= 0.9;
+      const target = pedNodes[ped.targetNode];
+      const toX = target.x - ped.pos.x;
+      const toZ = target.z - ped.pos.z;
+      const distToNode = Math.hypot(toX, toZ);
+
+      if (distToNode < 0.55) {
+        if (target.type === 'door' && Math.random() < 0.55) {
+          ped.state = 'IDLE';
+          ped.stateTimer = 3.0 + Math.random() * 4.5;
+          if (target.tag === 'club_entrance') ped.goalTag = 'stroll';
+        }
+        ped.prevNode = ped.currentNode;
+        ped.currentNode = ped.targetNode;
+        ped.targetNode = chooseNextNode(ped);
+      } else {
+        dirX = toX / distToNode;
+        dirZ = toZ / distToNode;
+        curSpeed = ped.speed;
+
+        if (ped.stateTimer <= 0) {
+          ped.state = 'IDLE';
+          ped.stateTimer = 2.2 + Math.random() * 3.5;
+        }
+      }
+    }
+
+    if (ped.state !== 'HURT') {
+      let sepX = 0, sepZ = 0;
+      for (let j = 0; j < pedestrians.length; j++) {
+        if (i === j) continue;
+        const other = pedestrians[j];
+        if (other.state === 'DEAD' || !other.model.rig.visible) continue;
+        const ox = ped.pos.x - other.pos.x;
+        const oz = ped.pos.z - other.pos.z;
+        const od = Math.hypot(ox, oz);
+        if (od > 0.001 && od < 1.15) {
+          const push = (1.15 - od) / 1.15;
+          sepX += (ox / od) * push * 0.9;
+          sepZ += (oz / od) * push * 0.9;
+        }
+      }
+      for (const staticNpc of [npc, clubManager, shopClerk]) {
+        const sx = ped.pos.x - staticNpc.position.x;
+        const sz = ped.pos.z - staticNpc.position.z;
+        const sd = Math.hypot(sx, sz);
+        if (sd > 0.001 && sd < 1.3) {
+          const push = (1.3 - sd) / 1.3;
+          sepX += (sx / sd) * push * 1.1;
+          sepZ += (sz / sd) * push * 1.1;
+        }
+      }
+
+      const moveX = dirX * curSpeed + sepX;
+      const moveZ = dirZ * curSpeed + sepZ;
+      const actualSpeed = Math.hypot(moveX, moveZ);
+
+      if (actualSpeed > 0.03) {
+        const nextX = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -48.5, 48.5);
+        const nextZ = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -48.5, 48.5);
+        let moved = false;
+        if (!collidesAt(nextX, ped.pos.z, 0.28)) {
+          ped.pos.x = nextX;
+          moved = true;
+        }
+        if (!collidesAt(ped.pos.x, nextZ, 0.28)) {
+          ped.pos.z = nextZ;
+          moved = true;
+        }
+
+        if (moved) {
+          const targetYaw = Math.atan2(-moveX, -moveZ);
+          ped.yaw = lerpAngle(ped.yaw, targetYaw, Math.min(1, dt * 8));
+        } else {
+          ped.targetNode = chooseNextNode(ped);
+        }
+      }
+
+      ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
+      ped.model.rig.rotation.y = ped.yaw;
+      ped.model.head.rotation.y = ped.headYaw;
+
+      if (actualSpeed > 0.18) {
+        ped.walkCycle += dt * 6.2 * Math.min(actualSpeed, 2.2);
+        const swing = Math.sin(ped.walkCycle) * 0.56;
+        const kneeBendL = Math.max(0, -Math.sin(ped.walkCycle - 0.5)) * 0.65;
+        const kneeBendR = Math.max(0,  Math.sin(ped.walkCycle - 0.5)) * 0.65;
+
+        ped.model.leftLeg.hip.rotation.x = swing;
+        ped.model.rightLeg.hip.rotation.x = -swing;
+        ped.model.leftLeg.knee.rotation.x = kneeBendL;
+        ped.model.rightLeg.knee.rotation.x = kneeBendR;
+
+        ped.model.leftArm.shoulder.rotation.x = -swing * 0.65;
+        ped.model.rightArm.shoulder.rotation.x = swing * 0.65;
+        ped.model.leftArm.elbow.rotation.x = -0.22 - Math.max(0, swing) * 0.25;
+        ped.model.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -swing) * 0.25;
+
+        ped.model.rig.position.y = Math.abs(Math.cos(ped.walkCycle)) * 0.038;
+        ped.model.upperBody.rotation.x = -0.04;
+        ped.model.upperBody.rotation.z = Math.sin(ped.walkCycle) * 0.025;
+      } else {
+        const breath = Math.sin(elapsed * 2.2 + i) * 0.02;
+        ped.model.leftLeg.hip.rotation.x *= 0.85;
+        ped.model.rightLeg.hip.rotation.x *= 0.85;
+        ped.model.leftLeg.knee.rotation.x *= 0.85;
+        ped.model.rightLeg.knee.rotation.x *= 0.85;
+
+        ped.model.leftArm.shoulder.rotation.x = ped.model.leftArm.shoulder.rotation.x * 0.85 + breath;
+        ped.model.rightArm.shoulder.rotation.x = ped.model.rightArm.shoulder.rotation.x * 0.85 - breath;
+        ped.model.leftArm.elbow.rotation.x = ped.model.leftArm.elbow.rotation.x * 0.85 - 0.12;
+        ped.model.rightArm.elbow.rotation.x = ped.model.rightArm.elbow.rotation.x * 0.85 - 0.12;
+
+        ped.model.rig.position.y *= 0.85;
+        ped.model.upperBody.rotation.x *= 0.85;
+        ped.model.upperBody.rotation.z *= 0.85;
+      }
+    } else {
+      ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
+    }
+  }
+}
+
+
+// =========================================================
+// 11. ОРУЖИЕ, AMMU-NATION, ИНВЕНТАРЬ И СТРЕЛЬБА (v14)
+// =========================================================
+const WEAPONS = {
+  pistol:  { name: 'Пистолет',  price: 350,  pack: 12, packPrice: 60,  dmg: 22, rate: 0.28, auto: false, pellets: 1, spread: 0.012, range: 60, len: 0.26, vol: 0.5, dur: 0.14 },
+  smg:     { name: 'Мини-SMG',  price: 1200, pack: 30, packPrice: 120, dmg: 11, rate: 0.085, auto: true, pellets: 1, spread: 0.04,  range: 55, len: 0.38, vol: 0.45, dur: 0.1 },
+  shotgun: { name: 'Дробовик',  price: 900,  pack: 8,  packPrice: 90,  dmg: 13, rate: 0.85, auto: false, pellets: 6, spread: 0.1,   range: 30, len: 0.7,  vol: 0.8, dur: 0.28 },
+  bazooka: { name: 'Базука',   price: 2500, pack: 3,  packPrice: 400, dmg: 0,  rate: 1.6,  auto: false, pellets: 1, spread: 0,     range: 70, len: 0.9,  vol: 1,   dur: 0.5, rocket: true }
+};
+const WKEYS = Object.keys(WEAPONS);
+const inv = { owned: {}, ammo: {}, current: null, last: null };
+let nearShop = false, fireCd = 0, recoil = 0, flashT = 0, tracerT = 0, mouseHeld = false, panelMode = 'shop';
+const panicPhrases = ['Он стреляет!', 'Бежим!', 'Помогите!', 'Полиция!'];
+const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
+
+// --- магазин Ammu-Nation (квартал справа-внизу от центра) ---
+const SHOP_X = 18.5, SHOP_Z = 18.6;
+box(SHOP_X, 1.6, SHOP_Z, 5, 3.2, 3.6, 0x39424a);
+box(SHOP_X, 3.3, SHOP_Z, 5.4, 0.2, 4.0, 0x20252b, false);
+box(SHOP_X, 2.55, SHOP_Z + 2.3, 4.6, 0.12, 1.0, 0xc0392b, false);
+box(SHOP_X + 1.3, 1.1, SHOP_Z + 1.82, 1.0, 2.1, 0.05, 0x151a1f, false);
+box(SHOP_X - 1.2, 1.2, SHOP_Z + 1.82, 1.6, 1.0, 0.05, 0x7fb4c9, false);
+const shopCanvas = document.createElement('canvas');
+shopCanvas.width = 512; shopCanvas.height = 112;
+const shCtx = shopCanvas.getContext('2d');
+shCtx.fillStyle = '#c0392b'; shCtx.fillRect(0, 0, 512, 112);
+shCtx.fillStyle = '#ffd36b'; shCtx.font = 'bold 62px Arial'; shCtx.textAlign = 'center';
+shCtx.fillText('AMMU-NATION', 256, 76);
+const shopSign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.92), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shopCanvas) }));
+shopSign.position.set(SHOP_X, 2.95, SHOP_Z + 1.84);
+scene.add(shopSign);
+
+const shopClerk = new THREE.Group();
+shopClerk.position.set(SHOP_X + 1.3, 0, SHOP_Z + 2.55);
+scene.add(shopClerk);
+{
+  const v = mat(0xc0392b), p = mat(0x2b2b30), s = mat(0xb07a5a);
+  const cp = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; shopClerk.add(o); };
+  cp(new THREE.BoxGeometry(0.22, 0.78, 0.27), p, -0.16, 0.4, 0);
+  cp(new THREE.BoxGeometry(0.22, 0.78, 0.27), p, 0.16, 0.4, 0);
+  cp(new THREE.BoxGeometry(0.72, 0.78, 0.36), v, 0, 1.17, 0);
+  cp(new THREE.BoxGeometry(0.18, 0.68, 0.2), s, -0.48, 1.2, 0);
+  cp(new THREE.BoxGeometry(0.18, 0.68, 0.2), s, 0.48, 1.2, 0);
+  cp(new THREE.SphereGeometry(0.27, 12, 10), s, 0, 1.95, 0);
+  cp(new THREE.BoxGeometry(0.5, 0.12, 0.5), p, 0, 2.2, 0.06);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 24), mat(0xff6b4a));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; shopClerk.add(ring);
+}
+
+// --- модели оружия: в руках (1-е лицо) и у персонажа (3-е лицо) ---
+function makeGun(type) {
+  const w = WEAPONS[type], g = new THREE.Group();
+  const dark = mat(0x1a1c20, 0.5, 0.6), wood = mat(0x4a3320, 0.8, 0.1);
+  const add = (sx, sy, sz, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m || dark); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
+  add(0.06, 0.08, w.len, 0, 0, -w.len / 2);
+  add(0.05, 0.12, 0.06, 0, -0.09, -0.03);
+  if (type === 'smg') add(0.04, 0.16, 0.05, 0, -0.12, -0.18);
+  if (type === 'shotgun') { add(0.07, 0.07, 0.12, 0, -0.02, -0.28, wood); add(0.06, 0.1, 0.22, 0, -0.04, 0.12, wood); }
+  if (type === 'bazooka') { add(0.11, 0.11, w.len, 0, 0.02, -w.len / 2, mat(0x4a5a35)); add(0.15, 0.15, 0.14, 0, 0.02, 0.05, mat(0x2c3520)); }
+  return g;
+}
+scene.add(camera);
+const fpGun = new THREE.Group(); camera.add(fpGun); fpGun.position.set(0.2, -0.2, -0.5);
+const tpGun = new THREE.Group(); cj.rightArm.add(tpGun); tpGun.position.set(0, -0.68, 0); tpGun.rotation.x = -Math.PI / 2;
+const muzzle = new THREE.PointLight(0xffc870, 0, 8); scene.add(muzzle);
+const tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe9a0 }));
+tracer.frustumCulled = false; tracer.visible = false; scene.add(tracer);
+
+// --- интерфейс ---
+const wStyle = document.createElement('style');
+wStyle.textContent = `#wHud{display:none;position:fixed;right:14px;bottom:70px;padding:8px 12px;border-radius:10px;background:#102b3cdd;color:#fff;font:bold 14px Arial}
+#invBtn{position:fixed;right:14px;top:235px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#9fd8ff;font:bold 13px Arial;cursor:pointer;z-index:2}
+#wpanel{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));max-height:80vh;overflow:auto;padding:16px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;z-index:6;box-shadow:0 8px 30px #0007;font-family:Arial,sans-serif}
+.wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #ffffff22}
+#wpanel button{border:0;border-radius:9px;padding:8px 11px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+#wpanel button:disabled{opacity:.4;cursor:default}`;
+document.head.appendChild(wStyle);
+const wHud = document.createElement('div'); wHud.id = 'wHud'; document.body.appendChild(wHud);
+const invBtn = document.createElement('button'); invBtn.id = 'invBtn'; invBtn.type = 'button'; invBtn.textContent = 'Инвентарь (I)'; document.body.appendChild(invBtn);
+const wpanel = document.createElement('div'); wpanel.id = 'wpanel'; document.body.appendChild(wpanel);
+const punchBtnEl = document.querySelector('#punchBtn');
+
+function updateWHud() {
+  const t = inv.current;
+  wHud.style.display = t ? 'block' : 'none';
+  if (t) wHud.textContent = `${WEAPONS[t].name} · патроны: ${inv.ammo[t] || 0}`;
+  punchBtnEl.textContent = t ? 'Огонь (F / ЛКМ)' : 'Удар рукой (F)';
+}
+function equip(t) {
+  if (inv.current) inv.last = inv.current;
+  inv.current = t;
+  fpGun.clear(); tpGun.clear();
+  if (t) { fpGun.add(makeGun(t)); tpGun.add(makeGun(t)); }
+  updateWHud();
+}
+function renderPanel() {
+  const shop = panelMode === 'shop';
+  let h = `<b style="color:#ffd36b;font-size:17px">${shop ? 'AMMU-NATION' : 'Инвентарь'}</b><span style="float:right;color:#9df2a5;font-weight:bold">$ ${money.toLocaleString('en-US')}</span>`;
+  for (const k of WKEYS) {
+    const w = WEAPONS[k], own = inv.owned[k];
+    h += `<div class="wrow"><div>${w.name}<br><small style="opacity:.75">урон ${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''} · патроны: ${inv.ammo[k] || 0}</small></div><div>`;
+    if (shop) h += own ? `<button data-a="ammo" data-k="${k}" ${money < w.packPrice ? 'disabled' : ''}>+${w.pack} патр. · $${w.packPrice}</button>` : `<button data-a="buy" data-k="${k}" ${money < w.price ? 'disabled' : ''}>Купить · $${w.price}</button>`;
+    else h += own ? `<button data-a="equip" data-k="${k}">${inv.current === k ? 'Убрать' : 'В руки'}</button>` : '<small style="opacity:.6">нет</small>';
+    h += '</div></div>';
+  }
+  if (!shop && !WKEYS.some(k => inv.owned[k])) h += '<p style="opacity:.75">Оружия пока нет. Купи его в Ammu-Nation: красный магазин в квартале справа от центрального перекрёстка.</p>';
+  wpanel.innerHTML = h + '<div style="margin-top:12px;text-align:right"><button data-a="close">Закрыть</button></div>';
+}
+function openPanel(mode) {
+  if (dialogueOpen || cinematic) return;
+  dialogueOpen = true; panelMode = mode;
+  renderPanel();
+  wpanel.style.display = 'block'; prompt.style.display = 'none';
+  if (document.exitPointerLock) document.exitPointerLock();
+}
+wpanel.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const a = b.dataset.a, k = b.dataset.k, w = WEAPONS[k];
+  if (a === 'close') { closeDialogue(); return; }
+  if (a === 'buy' && money >= w.price) { money -= w.price; inv.owned[k] = true; inv.ammo[k] = (inv.ammo[k] || 0) + w.pack; updateMoney(); if (!inv.current) equip(k); }
+  if (a === 'ammo' && money >= w.packPrice) { money -= w.packPrice; inv.ammo[k] += w.pack; updateMoney(); }
+  if (a === 'equip') equip(inv.current === k ? null : k);
+  updateWHud(); renderPanel();
+});
+invBtn.addEventListener('click', e => { e.stopPropagation(); if (wpanel.style.display === 'block') closeDialogue(); else openPanel('inv'); });
+addEventListener('keydown', e => {
+  if (e.code === 'KeyI' || e.code === 'Tab') {
+    e.preventDefault();
+    if (wpanel.style.display === 'block') closeDialogue(); else openPanel('inv');
+    return;
+  }
+  if (dialogueOpen || cinematic || e.repeat) return;
+  const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+  if (idx >= 0 && inv.owned[WKEYS[idx]]) equip(inv.current === WKEYS[idx] ? null : WKEYS[idx]);
+  if (e.code === 'KeyQ') equip(inv.current ? null : (inv.owned[inv.last] ? inv.last : (WKEYS.find(k => inv.owned[k]) || null)));
+});
+document.addEventListener('mousedown', e => { if (locked && e.button === 0 && !dialogueOpen && !cinematic) { mouseHeld = true; triggerPunch(); } });
+document.addEventListener('mouseup', e => { if (e.button === 0) mouseHeld = false; });
+
+// --- стрельба ---
+let actx = null;
+function shotSound(vol, dur) {
+  try {
+    actx = actx || new AudioContext();
+    const n = (actx.sampleRate * dur) | 0, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const s = actx.createBufferSource(), g = actx.createGain();
+    s.buffer = buf; g.gain.value = vol; s.connect(g).connect(actx.destination); s.start();
+  } catch (err) {}
+}
+function rayWall(o, d, max, start) {
+  for (let t = start; t < max; t += 0.3) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    if (y < 0) return t;
+    for (const c of collisionBoxes) if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && y > c.minY && y < c.maxY) return t;
+  }
+  return max;
+}
+function hurtPed(ped, dmg, dx, dz) {
+  ped.hp -= dmg;
+  const l = Math.hypot(dx, dz) || 1, kx = dx / l, kz = dz / l;
+  if (ped.hp > 0) {
+    ped.state = 'HURT'; ped.stateTimer = 1.0;
+    ped.velX = kx * 2.2; ped.velZ = kz * 2.2;
+    ped.model.upperBody.rotation.x = -0.3; ped.model.head.rotation.x = 0.25;
+    setReactionText(ped, hurtPhrases[Math.floor(Math.random() * hurtPhrases.length)]);
+  } else {
+    ped.state = 'DEAD'; makePool(ped); ped.reaction.sprite.visible = false;
+    ped.velX = kx * 5; ped.velY = 3.1; ped.velZ = kz * 5;
+    const sign = Math.abs(kx) > Math.abs(kz) ? (kx >= 0 ? -1 : 1) : (kz >= 0 ? 1 : -1);
+    ped.ragdoll = { fallAxis: Math.abs(kx) > Math.abs(kz) ? 'z' : 'x', targetFall: sign * Math.PI * 0.48, fallVel: sign * 5.8, spinVel: (Math.random() - 0.5) * 4.5, settled: false, limbPhase: Math.random() * 6 };
+  }
+}
+function fireWeapon() {
+  const t = inv.current; if (!t || fireCd > 0) return;
+  const w = WEAPONS[t];
+  if ((inv.ammo[t] || 0) <= 0) {
+    fireCd = 0.35; wHud.textContent = 'Нет патронов! Купи в Ammu-Nation';
+    setTimeout(updateWHud, 1200); return;
+  }
+  inv.ammo[t]--; fireCd = w.rate; recoil = 1; flashT = 0.05; muzzle.intensity = 4;
+  updateWHud(); shotSound(w.vol, w.dur);
+  netShot(t);
+  if (w.rocket) { launchRocket(); return; }
+  gunSmoke(t === 'shotgun' ? 9 : 5);
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(_aim);
+  _org.copy(camera.position);
+  const start = player.thirdPerson ? _org.distanceTo(_pivot.set(player.pos.x, 1.5, player.pos.z)) : 0.3;
+  let shown = false;
+  for (let p = 0; p < w.pellets; p++) {
+    _dir.set(_aim.x + (Math.random() - 0.5) * w.spread * 2, _aim.y + (Math.random() - 0.5) * w.spread * 2, _aim.z + (Math.random() - 0.5) * w.spread * 2).normalize();
+    const wallT = rayWall(_org, _dir, w.range, start);
+    let best = null, bestT = wallT, head = false;
+    for (const ped of pedestrians) {
+      if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+      for (const [py, r, isHead] of [[1.68, 0.2, true], [1.1, 0.34, false], [0.5, 0.28, false]]) {
+        const vx = ped.pos.x - _org.x, vy = py - _org.y, vz = ped.pos.z - _org.z;
+        const tt = vx * _dir.x + vy * _dir.y + vz * _dir.z;
+        if (tt < start || tt > bestT) continue;
+        if (vx * vx + vy * vy + vz * vz - tt * tt < r * r) { best = ped; bestT = tt; head = isHead; }
+      }
+    }
+    if (best) { hurtPed(best, head ? 9999 : w.dmg, _dir.x, _dir.z); spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); } else if (p === 0 && bestT < w.range - 1) spawnPuff(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, 0, 0.5, 0, 0.1, 0.6, 0.6, 0xaa9f90, 0.5, false, 0.2);
+    if (!shown) {
+      shown = true;
+      const pa = tracer.geometry.attributes.position;
+      pa.setXYZ(0, player.pos.x - Math.sin(player.yaw) * 0.7, 1.4, player.pos.z - Math.cos(player.yaw) * 0.7);
+      pa.setXYZ(1, _org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT);
+      pa.needsUpdate = true; tracer.visible = true; tracerT = 0.05;
+    }
+  }
+  for (const ped of pedestrians) {
+    if (ped.state !== 'WALK' && ped.state !== 'IDLE') continue;
+    if (!ped.model.rig.visible || Math.hypot(ped.pos.x - player.pos.x, ped.pos.z - player.pos.z) > 14) continue;
+    ped.state = 'AVOID'; ped.stateTimer = 3;
+    if (!ped.reaction.sprite.visible && Math.random() < 0.5) setReactionText(ped, panicPhrases[Math.floor(Math.random() * panicPhrases.length)]);
+  }
+}
+function updateWeapons(dt) {
+  updateEffects(dt);
+  fireCd = Math.max(0, fireCd - dt);
+  if (mouseHeld && inv.current && WEAPONS[inv.current].auto && !dialogueOpen && !cinematic) fireWeapon();
+  if (flashT > 0) { flashT -= dt; if (flashT <= 0) muzzle.intensity = 0; }
+  if (tracerT > 0) { tracerT -= dt; if (tracerT <= 0) tracer.visible = false; }
+  muzzle.position.set(player.pos.x - Math.sin(player.yaw) * 0.8, 1.5, player.pos.z - Math.cos(player.yaw) * 0.8);
+  recoil = Math.max(0, recoil - dt * 8);
+  const armed = !!inv.current;
+  fpGun.visible = armed && !player.thirdPerson && !cinematic;
+  tpGun.visible = armed;
+  fpGun.position.z = -0.5 + recoil * 0.07;
+  fpGun.rotation.x = recoil * 0.12;
+  if (armed && player.thirdPerson) cj.rightArm.rotation.x = 1.45 + recoil * 0.12;
+}
+updateWHud();
+
+// =========================================================
+// 12. КРОВЬ, ЛУЖИ И БАЗУКА (v15)
+// =========================================================
+function surfClass(v) {
+  const a = Math.abs(v);
+  if (a < 4.5) return 2;
+  if (a < 6.6) return 1;
+  const q = Math.abs(a - 25);
+  if (q < 3.08) return 2;
+  if (q < 4.6) return 1;
+  return 0;
+}
+function surfY(x, z) {
+  const cx = surfClass(x), cz = surfClass(z);
+  if (cx === 2 || cz === 2) return 0.04;
+  if (cx === 1 || cz === 1) return 0.11;
+  return 0;
+}
+
+const bloodGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+const bloodMat = new THREE.MeshBasicMaterial({ color: 0xa8101a });
+const blood = [];
+let bloodIdx = 0;
+for (let i = 0; i < 100; i++) {
+  const m = new THREE.Mesh(bloodGeo, bloodMat);
+  m.visible = false;
+  scene.add(m);
+  blood.push({ m, vx: 0, vy: 0, vz: 0, life: 0, ground: false });
+}
+function spawnBlood(x, y, z, dx, dz, n) {
+  for (let k = 0; k < n; k++) {
+    const b = blood[bloodIdx = (bloodIdx + 1) % blood.length];
+    b.m.position.set(x, y, z);
+    b.m.scale.set(1, 1, 1);
+    b.vx = dx * 2.5 + (Math.random() - 0.5) * 3;
+    b.vy = 1 + Math.random() * 3;
+    b.vz = dz * 2.5 + (Math.random() - 0.5) * 3;
+    b.life = 0.9; b.ground = false; b.m.visible = true;
+  }
+}
+
+const poolGeo = new THREE.CircleGeometry(1, 20);
+poolGeo.rotateX(-Math.PI / 2);
+const poolMat = new THREE.MeshBasicMaterial({ color: 0x6e0b12, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+function makePool(ped) {
+  if (ped.pool) return;
+  const m = new THREE.Mesh(poolGeo, poolMat);
+  m.scale.setScalar(0.01);
+  m.userData = { s: 0, r: 0.6 + Math.random() * 0.25 };
+  scene.add(m);
+  ped.pool = m;
+}
+
+// --- базука: ракета и взрыв ---
+const rockets = [], blasts = [];
+const boomLight = new THREE.PointLight(0xff8a30, 0, 30);
+scene.add(boomLight);
+let boomT = 0;
+const _up = new THREE.Vector3(0, 1, 0);
+
+function launchRocket() {
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(_aim);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8), mat(0x4a5a35));
+  m.position.set(player.pos.x - Math.sin(player.yaw) * 0.9, 1.4, player.pos.z - Math.cos(player.yaw) * 0.9);
+  m.quaternion.setFromUnitVectors(_up, _aim.clone());
+  scene.add(m);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 8), mat(0xc0392b));
+  nose.position.y = 0.34; m.add(nose);
+  for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.12, 0.14), mat(0x2c3520)); f.position.y = -0.2; f.rotation.y = k * Math.PI / 3; m.add(f); }
+  const flame = new THREE.Sprite(flameMat); flame.position.y = -0.4; flame.scale.setScalar(0.5); m.add(flame);
+  rockets.push({ m, d: _aim.clone(), life: 3, flame });
+  shakeAmt = Math.max(shakeAmt, 0.12);
+  for (let k = 0; k < 10; k++) {
+    const sx = Math.sin(player.yaw), sz = Math.cos(player.yaw);
+    spawnPuff(player.pos.x + sx * 0.7, 1.2, player.pos.z + sz * 0.7, sx * (1 + Math.random() * 3) + (Math.random() - 0.5), Math.random() * 0.6, sz * (1 + Math.random() * 3) + (Math.random() - 0.5), 0.3, 1.4, 0.8 + Math.random() * 0.5, k % 3 ? 0xcccccc : 0xffa040, 0.55, k % 3 === 0, 0.3);
+  }
+}
+function explode(p) {
+  netBoom(p);
+  const mt = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.9 });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mt);
+  ball.position.copy(p);
+  scene.add(ball);
+  blasts.push({ m: ball, t: 0 });
+  boomLight.position.copy(p); boomLight.intensity = 12; boomT = 0.25;
+  blastFx(p);
+  shotSound(1, 0.7);
+  for (const ped of pedestrians) {
+    if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+    const dx = ped.pos.x - p.x, dz = ped.pos.z - p.z, d = Math.hypot(dx, dz, 1.1 - p.y);
+    if (d < 5.5) {
+      hurtPed(ped, 400 * (1 - d / 6), dx, dz);
+      spawnBlood(ped.pos.x, 1.2, ped.pos.z, dx / (d || 1), dz / (d || 1), 16);
+      if (ped.state === 'DEAD') { ped.velX *= 1.8; ped.velZ *= 1.8; ped.velY = 6; }
+    } else if (d < 25 && (ped.state === 'WALK' || ped.state === 'IDLE')) {
+      ped.state = 'AVOID'; ped.stateTimer = 4;
+    }
+  }
+}
+function rocketBlocked(p) {
+  if (p.y < 0.05) return true;
+  for (const c of collisionBoxes) if (p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ && p.y > c.minY && p.y < c.maxY) return true;
+  for (const ped of pedestrians) {
+    if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+    if (Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) < 0.5 && p.y < 1.95) return true;
+  }
+  return false;
+}
+
+function updateEffects(dt) {
+  updateExtra(dt);
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i], p = r.m.position;
+    r.life -= dt;
+    let hit = r.life <= 0;
+    const steps = Math.ceil(38 * dt / 0.35);
+    for (let s = 0; s < steps && !hit; s++) {
+      p.x += r.d.x * 38 * dt / steps; p.y += r.d.y * 38 * dt / steps; p.z += r.d.z * 38 * dt / steps;
+      if (rocketBlocked(p)) hit = true;
+    }
+    if (!hit) {
+      const tx = p.x - r.d.x * 0.35, ty = p.y - r.d.y * 0.35, tz = p.z - r.d.z * 0.35;
+      spawnPuff(tx, ty, tz, (Math.random() - 0.5) * 0.4, 0.2, (Math.random() - 0.5) * 0.4, 0.22, 1.1, 1.4, 0xdddddd, 0.5, false, 0.3);
+      spawnPuff(tx, ty, tz, 0, 0, 0, 0.4, 0.08, 0.22, 0xffa030, 0.9, true, 0);
+      r.flame.scale.setScalar(0.4 + Math.random() * 0.3);
+    }
+    if (hit) { explode(p); scene.remove(r.m); rockets.splice(i, 1); }
+  }
+  for (let i = blasts.length - 1; i >= 0; i--) {
+    const b = blasts[i];
+    b.t += dt;
+    b.m.scale.setScalar(0.5 + (b.t / 0.35) * 3.5);
+    b.m.material.opacity = Math.max(0, 0.9 * (1 - b.t / 0.35));
+    if (b.t > 0.35) { scene.remove(b.m); b.m.material.dispose(); b.m.geometry.dispose(); blasts.splice(i, 1); }
+  }
+  if (boomT > 0) { boomT -= dt; boomLight.intensity = 12 * Math.max(0, boomT / 0.25); }
+  for (const b of blood) {
+    if (!b.m.visible) continue;
+    b.life -= dt;
+    if (b.life <= 0) { b.m.visible = false; continue; }
+    if (b.ground) continue;
+    b.vy -= 14 * dt;
+    const q = b.m.position;
+    q.x += b.vx * dt; q.y += b.vy * dt; q.z += b.vz * dt;
+    const gy = surfY(q.x, q.z) + 0.02;
+    if (q.y < gy) { q.y = gy; b.ground = true; b.m.scale.set(2, 0.2, 2); b.life = 4; }
+  }
+  for (const ped of pedestrians) {
+    const p = ped.pool;
+    if (!p) continue;
+    if (ped.state !== 'DEAD') { scene.remove(p); ped.pool = null; continue; }
+    p.position.set(ped.pos.x, surfY(ped.pos.x, ped.pos.z) + 0.015, ped.pos.z);
+    p.userData.s = Math.min(1, p.userData.s + dt * 0.45);
+    p.scale.setScalar(p.userData.r * Math.max(0.05, p.userData.s));
+    p.visible = ped.model.rig.visible;
+  }
+}
+
+// =========================================================
+// 13. ДЫМ, ЭФФЕКТЫ БАЗУКИ, ДИАЛОГИ И ОГРАБЛЕНИЯ (v16)
+// =========================================================
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const puffTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const flameMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const puffs = []; let puffIdx = 0, shakeAmt = 0;
+for (let i = 0; i < 320; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 }));
+  s.visible = false; scene.add(s);
+  puffs.push({ s, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s0: 1, s1: 1, op: 1, rise: 0 });
+}
+function spawnPuff(x, y, z, vx, vy, vz, s0, s1, life, color, op, add, rise) {
+  const p = puffs[puffIdx = (puffIdx + 1) % puffs.length], m = p.s.material;
+  m.color.set(color); m.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending; m.opacity = op;
+  p.s.position.set(x, y, z); p.s.scale.setScalar(s0); p.s.visible = true;
+  p.vx = vx; p.vy = vy; p.vz = vz; p.life = p.max = life; p.s0 = s0; p.s1 = s1; p.op = op; p.rise = rise;
+}
+const dbGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+const dbMats = [new THREE.MeshBasicMaterial({ color: 0xff9a28 }), new THREE.MeshBasicMaterial({ color: 0x2a2a2a })];
+const debris = []; let dbIdx = 0;
+for (let i = 0; i < 60; i++) { const m = new THREE.Mesh(dbGeo, dbMats[0]); m.visible = false; scene.add(m); debris.push({ m, vx: 0, vy: 0, vz: 0, life: 0 }); }
+const scorchGeo = new THREE.CircleGeometry(1, 24); scorchGeo.rotateX(-Math.PI / 2);
+const scorchMat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+const scorches = [], rings = [];
+
+function gunSmoke(n) {
+  const sx = -Math.sin(player.yaw), sz = -Math.cos(player.yaw);
+  const x = player.pos.x + sx * 0.85 + Math.cos(player.yaw) * 0.2, z = player.pos.z + sz * 0.85 - Math.sin(player.yaw) * 0.2;
+  spawnPuff(x, 1.4, z, sx * 0.5, 0, sz * 0.5, 0.35, 0.8, 0.07, 0xffd890, 1, true, 0);
+  for (let k = 0; k < n; k++) {
+    const v = 0.6 + Math.random() * 1.4;
+    spawnPuff(x, 1.4, z, sx * v + (Math.random() - 0.5) * 0.5, 0.2 + Math.random() * 0.5, sz * v + (Math.random() - 0.5) * 0.5, 0.12, 0.55 + Math.random() * 0.35, 0.8 + Math.random() * 0.5, 0xc8c8c8, 0.42, false, 0.35);
+  }
+}
+function blastFx(p) {
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * 6.283, e = Math.random() * 1.2, sp = 2 + Math.random() * 4;
+    spawnPuff(p.x, p.y, p.z, Math.cos(a) * sp * Math.cos(e), Math.sin(e) * sp + 1, Math.sin(a) * sp * Math.cos(e), 1.2, 3.6 + Math.random() * 1.5, 0.45 + Math.random() * 0.35, [0xffd060, 0xff8a20, 0xff5a10][i % 3], 1, true, 0);
+  }
+  for (let i = 0; i < 18; i++) {
+    spawnPuff(p.x + (Math.random() - 0.5) * 1.5, p.y + 0.2, p.z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.8, (Math.random() - 0.5) * 2, 1.4, 4 + Math.random() * 2.5, 2.2 + Math.random() * 1.8, [0x2a2a2a, 0x444444, 0x666666][i % 3], 0.7, false, 0.5);
+  }
+  for (let i = 0; i < 16; i++) {
+    const d = debris[dbIdx = (dbIdx + 1) % debris.length], a = Math.random() * 6.283, sp = 3 + Math.random() * 6;
+    d.m.material = dbMats[i % 2]; d.m.position.copy(p); d.m.visible = true; d.life = 1.2;
+    d.vx = Math.cos(a) * sp; d.vz = Math.sin(a) * sp; d.vy = 4 + Math.random() * 6;
+  }
+  const gy = surfY(p.x, p.z);
+  if (p.y < 1.6) {
+    const sc = new THREE.Mesh(scorchGeo, scorchMat);
+    sc.position.set(p.x, gy + 0.03, p.z); sc.scale.setScalar(1.6 + Math.random() * 0.8);
+    scene.add(sc); scorches.push(sc);
+    if (scorches.length > 10) scene.remove(scorches.shift());
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, gy + 0.1, p.z);
+  scene.add(ring); rings.push({ m: ring, t: 0 });
+  shakeAmt = Math.max(shakeAmt, 0.55 * Math.max(0, 1 - camera.position.distanceTo(p) / 28));
+}
+function applyShake() {
+  if (shakeAmt > 0.003) {
+    camera.position.x += (Math.random() - 0.5) * shakeAmt;
+    camera.position.y += (Math.random() - 0.5) * shakeAmt;
+    camera.position.z += (Math.random() - 0.5) * shakeAmt;
+  }
+}
+
+// --- диалоги и ограбления ---
+let nearTalk = null, talkPed = null, lastTalk = null, pending = null, robTarget = null;
+const NAMES = ['Игорь', 'Лёша', 'Марина', 'Саша', 'Витя', 'Катя', 'Дима', 'Оля'];
+const PERSONAS = ['trembler', 'trembler', 'brave', 'brave', 'broke', 'sneaky', 'sneaky', 'phone', 'phone', 'rich'];
+const GEN_LINES = [
+  'Классная погода сегодня, правда?',
+  'Говорят, в PULSE LOUNGE вечером жарко. Не бывал?',
+  'Слышал, у Карла вечно какие-то дела. Мутный тип, но платит.',
+  'Где-то в квартале справа есть магазин Ammu-Nation. Сам туда не хожу, нервы.',
+  'Район тихий, пока кто-нибудь не начинает палить.',
+  'Не люблю этот перекрёсток. То пробки, то стрельба.'
+];
+const PERSONA_LINES = {
+  trembler: ['Ой... ты же не из тех, кто стреляет? Я просто иду домой.', 'У меня кот дома один, мне нельзя в неприятности!'],
+  brave: ['Чего уставился? Я в этом районе пятнадцать лет живу.', 'Меня на понт не возьмёшь, парень.'],
+  broke: ['Эх, до зарплаты ещё две недели, а в кошельке ветер гуляет.', 'Если найдёшь работу, шепни. Мне тоже надо.'],
+  sneaky: ['Я знаю один секрет... но он стоит денег. Шучу! Наверное.', 'Тут за углом такие дела творятся, никому не говори.'],
+  phone: ['Подожди, мне тут сообщение... ой, не обращай внимания.', 'У меня в телефоне 102 на быстром наборе. Так, на всякий случай.'],
+  rich: ['Я бы подвёз, но водитель стоит в пробке.', 'Деньги — это просто бумага. Но бумаги у меня много.']
+};
+const TIPS = ['Он шепнул: «Выстрел в голову решает всё».', 'Он шепнул: «Патроны лучше брать про запас».', 'Он шепнул: «Базука — это дорого, но весело».', 'Он сунул бумажку. Там рецепт борща.'];
+
+const wStyle2 = document.createElement('style');
+wStyle2.textContent = `#gToast{display:none;position:fixed;left:50%;top:92px;transform:translateX(-50%);padding:10px 16px;border-radius:10px;color:#fff;font:bold 14px Arial;z-index:4;max-width:min(520px,calc(100% - 28px));text-align:center;box-shadow:0 4px 16px #0005}
+#robBtn{display:none;position:fixed;left:50%;bottom:84px;transform:translateX(-50%);padding:11px 20px;border:1px solid #ffffff66;border-radius:12px;background:#7a1620ee;color:#fff;font:bold 15px Arial;cursor:pointer;z-index:3;box-shadow:0 4px 18px #0006}`;
+document.head.appendChild(wStyle2);
+const gToastEl = document.createElement('div'); gToastEl.id = 'gToast'; document.body.appendChild(gToastEl);
+const robBtn = document.createElement('button'); robBtn.id = 'robBtn'; robBtn.type = 'button'; robBtn.textContent = 'Ограбить (R)'; document.body.appendChild(robBtn);
+let gToastT = 0;
+function gToast(txt, color) {
+  gToastEl.textContent = txt; gToastEl.style.background = color || '#1c603bee'; gToastEl.style.display = 'block';
+  clearTimeout(gToastT); gToastT = setTimeout(() => { gToastEl.style.display = 'none'; }, 2800);
+}
+function ensurePed(ped) {
+  if (ped.persona) return;
+  ped.persona = pick(PERSONAS); ped.nm = pick(NAMES); ped.pressure = 0; ped.baseSpeed = ped.speed;
+  ped.wallet = ped.persona === 'rich' ? 150 + Math.floor(Math.random() * 450) : ped.persona === 'broke' ? Math.floor(Math.random() * 12) : 30 + Math.floor(Math.random() * 220);
+}
+function startFlee(ped, t) {
+  ensurePed(ped);
+  ped.speed = ped.baseSpeed * 2.3; ped.fleeT = t; ped.state = 'AVOID'; ped.stateTimer = 0.5; ped.hold = 0;
+}
+function findTalkPed() {
+  if (inv.current) return null;
+  let best = null, bd = 2.6;
+  for (const ped of pedestrians) {
+    if (ped.state === 'DEAD' || ped.state === 'HURT' || !ped.model.rig.visible || ped.fleeT > 0) continue;
+    const d = Math.hypot(ped.pos.x - player.pos.x, ped.pos.z - player.pos.z);
+    if (d < bd) { bd = d; best = ped; }
+  }
+  return best;
+}
+function findRobTarget() {
+  if (!inv.current || WEAPONS[inv.current].rocket || dialogueOpen || cinematic) return null;
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  let best = null, bd = 9;
+  for (const ped of pedestrians) {
+    if (ped.state === 'DEAD' || ped.state === 'HURT' || !ped.model.rig.visible) continue;
+    const dx = ped.pos.x - player.pos.x, dz = ped.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+    if (d < 1.5 || d >= bd || (dx * fx + dz * fz) / d < 0.93) continue;
+    if (rayWall({ x: player.pos.x, y: 1.4, z: player.pos.z }, { x: dx / d, y: 0, z: dz / d }, d, 0.3) < d - 0.4) continue;
+    best = ped; bd = d;
+  }
+  return best;
+}
+function openPedTalk() {
+  const ped = nearTalk; if (!ped) return;
+  ensurePed(ped);
+  talkPed = ped; ped.hold = 999; ped.handsUp = false; ped.next = null;
+  dialogueOpen = true; dialogue.style.display = 'block'; prompt.style.display = 'none'; declineBtn.style.display = 'none';
+  document.querySelector('#speaker').textContent = ped.nm;
+  if (Math.random() < 0.28 && money >= 10) {
+    lineEl.textContent = 'Слушай, выручи десяткой? Очень надо, отдам при случае.';
+    nextBtn.textContent = 'Дать $10'; declineBtn.textContent = 'Пройти мимо'; declineBtn.style.display = 'inline-block'; pending = 'beggar';
+  } else {
+    lineEl.textContent = pick(PERSONA_LINES[ped.persona].concat(GEN_LINES));
+    nextBtn.textContent = 'Ладно, пока'; pending = null;
+  }
+  if (document.exitPointerLock) document.exitPointerLock();
+}
+function releaseTalk() {
+  declineBtn.textContent = 'Не сейчас';
+  if (talkPed) { talkPed.hold = 0.3; lastTalk = talkPed; talkPed = null; }
+}
+nextBtn.addEventListener('click', () => {
+  if (activeContact !== 'ped' || pending !== 'beggar') return;
+  pending = null;
+  if (money < 10) return;
+  money -= 10; updateMoney();
+  if (Math.random() < 0.3) { money += 25; updateMoney(); gToast('«Спасибо! Вот, нашёл у бордюра» · +$25'); }
+  else gToast(pick(TIPS));
+  if (lastTalk) setReactionText(lastTalk, 'Спасибо!');
+});
+function rob(ped) {
+  if (!ped || dialogueOpen || cinematic) return;
+  ensurePed(ped);
+  const P = ped.persona, r = Math.random(), pr = ped.pressure++;
+  const say = t => setReactionText(ped, t);
+  const finish = (amt, pose, next, secs) => {
+    ped.hold = secs; ped.handsUp = pose; ped.next = next;
+    if (amt > 0) { money += amt; ped.wallet -= amt; ped.robbed = true; updateMoney(); gToast(`Ограбление: +$${amt}`); }
+    else gToast('Ничего не получилось взять', '#6b2a2a');
+  };
+  if (ped.robbed) { say('Всё отдал!'); ped.hold = 2; ped.handsUp = true; ped.next = 'flee'; return; }
+  if (P === 'trembler') { say(pick(['Бери всё!', 'Только не бей!'])); finish(ped.wallet, true, 'flee', 2.2); }
+  else if (P === 'brave') {
+    if (r < 0.3 + 0.3 * pr) { say('Подавись!'); finish(Math.round(ped.wallet * 0.6), true, 'flee', 2); }
+    else if (r < 0.75) { say('Не дам!'); finish(0, false, null, 2); }
+    else { say('Помогите!'); finish(0, false, 'flee', 0.3); }
+  } else if (P === 'broke') { const a = ped.wallet; say(a > 0 ? 'Это всё...' : 'Карманы пусты'); finish(a, true, null, 2.5); ped.robbed = true; }
+  else if (P === 'sneaky') {
+    if (r < 0.6) { say('Держи, это всё!'); finish(Math.round(ped.wallet * 0.3), true, 'flee', 1.2); }
+    else { say('Ха! Лови!'); finish(0, false, 'flee', 0.2); }
+  } else if (P === 'phone') {
+    if (r < 0.65 - 0.3 * pr) { say('Звоню копам!'); finish(0, false, 'flee', 0.4); }
+    else { say('Ой, всё-всё!'); finish(ped.wallet, true, 'flee', 1.5); }
+  } else { say(pick(['Мой адвокат...', 'Это ограбление?!'])); finish(r < 0.3 ? Math.round(ped.wallet / 2) : ped.wallet, true, 'flee', 2); }
+}
+robBtn.addEventListener('click', e => { e.stopPropagation(); rob(robTarget); });
+addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) rob(robTarget); });
+
+function updatePedActors(dt) {
+  const rt = findRobTarget();
+  if (rt !== robTarget) { robTarget = rt; robBtn.style.display = rt ? 'block' : 'none'; }
+  if (rt && !rt.aimed) {
+    rt.aimed = true; ensurePed(rt);
+    const P = rt.persona;
+    if (P === 'trembler' || P === 'broke' || P === 'sneaky') { rt.hold = 4; rt.handsUp = true; rt.next = null; setReactionText(rt, pick(['Не стреляй!', 'Ой-ой-ой!'])); }
+    else setReactionText(rt, P === 'brave' ? 'Ты серьёзно?' : P === 'phone' ? 'Эй, ты чего?!' : 'Это шутка?');
+  }
+  for (const ped of pedestrians) {
+    if (ped.aimed && ped !== rt && !(ped.hold > 0)) ped.aimed = false;
+    if (ped.state === 'DEAD' || !ped.model.rig.visible || ped.state === 'HURT') {
+      ped.hold = 0; ped.handsUp = false; ped.fleeT = 0;
+      if (ped.baseSpeed) ped.speed = ped.baseSpeed;
+      continue;
+    }
+    if (ped.hold > 0) {
+      ped.hold -= dt; ped.state = 'IDLE'; ped.stateTimer = 0.6;
+      ped.yaw = lerpAngle(ped.yaw, Math.atan2(-(player.pos.x - ped.pos.x), -(player.pos.z - ped.pos.z)), Math.min(1, dt * 8));
+      if (ped.handsUp) {
+        const m = ped.model, tr = Math.sin(performance.now() * 0.03) * 0.05;
+        m.leftArm.shoulder.rotation.x = 2.7 + tr; m.rightArm.shoulder.rotation.x = 2.7 - tr;
+        m.leftArm.elbow.rotation.x = -0.35; m.rightArm.elbow.rotation.x = -0.35;
+      }
+      if (ped.hold <= 0) { ped.handsUp = false; if (ped.next === 'flee') startFlee(ped, 5); ped.next = null; }
+    } else if (ped.fleeT > 0) {
+      ped.fleeT -= dt; ped.state = 'AVOID'; ped.stateTimer = 0.5;
+      if (ped.fleeT <= 0) ped.speed = ped.baseSpeed;
+    }
+  }
+}
+function updateExtra(dt) {
+  updatePedActors(dt);
+  const k = Math.pow(0.25, dt);
+  for (const p of puffs) {
+    if (!p.s.visible) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.s.visible = false; continue; }
+    const t = 1 - p.life / p.max;
+    p.vx *= k; p.vz *= k; p.vy = p.vy * k + p.rise * dt;
+    p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+    p.s.scale.setScalar(p.s0 + (p.s1 - p.s0) * t);
+    p.s.material.opacity = p.op * Math.min(1, t * 8) * (1 - t);
+  }
+  for (const d of debris) {
+    if (!d.m.visible) continue;
+    d.life -= dt;
+    if (d.life <= 0) { d.m.visible = false; continue; }
+    d.vy -= 16 * dt;
+    d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
+    d.m.rotation.x += dt * 9;
+    if (d.m.position.y < 0.03) { d.m.position.y = 0.03; d.vy *= -0.3; d.vx *= 0.5; d.vz *= 0.5; }
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.t += dt;
+    r.m.scale.setScalar(1 + (r.t / 0.4) * 7);
+    r.m.material.opacity = Math.max(0, 0.8 * (1 - r.t / 0.4));
+    if (r.t > 0.4) { scene.remove(r.m); r.m.material.dispose(); r.m.geometry.dispose(); rings.splice(i, 1); }
+  }
+  shakeAmt *= Math.pow(0.003, dt);
+}
+
+
+// =========================================================
+// 14. ОНЛАЙН С ДРУЗЬЯМИ (v17): игроки, выстрелы, взрывы. Пешеходы — локальные.
+// =========================================================
+const remotes = new Map();
+let ws = null, myId = null, netSendT = 0;
+const roomName = (new URLSearchParams(location.search).get('room') || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
+let myName = '';
+try { myName = localStorage.getItem('pname') || ''; } catch (e) {}
+if (!myName) { myName = (window.prompt('Твоё имя для игры с друзьями:', 'Игрок') || 'Игрок').slice(0, 16); try { localStorage.setItem('pname', myName); } catch (e) {} }
+
+function nameSprite(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = '#102b3c'; g.fillStyle = '#fff';
+  g.strokeText(name, 128, 42); g.fillText(name, 128, 42);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(1.6, 0.4, 1); sp.position.y = 2.15; sp.renderOrder = 10;
+  return sp;
+}
+function addRemote(id, name) {
+  if (remotes.has(id)) return;
+  const m = buildCJModel();
+  m.rig.add(nameSprite(name));
+  m.rig.visible = false; scene.add(m.rig);
+  remotes.set(id, { m, name, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, pu: 0, seen: false, cyc: 0 });
+  updateOnline();
+}
+function removeRemote(id) {
+  const r = remotes.get(id); if (!r) return;
+  scene.remove(r.m.rig); remotes.delete(id); updateOnline();
+}
+function updateOnline() { statusEl.textContent = 'v17 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+const statusEl = document.querySelector('#status');
+
+function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function netShot(t) { netSend({ t: 'shot', w: t, x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2) }); }
+function netBoom(p) { netSend({ t: 'boom', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) }); }
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => netSend({ t: 'join', room: roomName, name: myName });
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.t === 'welcome') { myId = m.id; m.players.forEach(p => addRemote(p.id, p.name)); updateOnline(); }
+    else if (m.t === 'full') statusEl.textContent = 'Комната заполнена (макс. 8)';
+    else if (m.t === 'join') addRemote(m.id, m.name);
+    else if (m.t === 'leave') removeRemote(m.id);
+    else if (m.t === 's') {
+      const r = remotes.get(m.id); if (!r) return;
+      r.tx = m.x; r.tz = m.z; r.tyaw = m.y; r.pu = m.p;
+      if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = true; }
+    } else if (m.t === 'shot') {
+      const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
+      if (w) shotSound(w.vol * Math.max(0, 1 - d / 45), w.dur);
+    } else if (m.t === 'boom') {
+      const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
+      blastFx(new THREE.Vector3(m.x, m.y, m.z));
+      shotSound(Math.max(0, 1 - d / 60), 0.5);
+      if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
+    }
+  };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v17 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+}
+connect();
+
+function netTick(dt) {
+  netSendT -= dt;
+  if (netSendT <= 0) {
+    netSendT = 0.066; // ~15 раз в секунду
+    netSend({ t: 's', x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), y: +player.modelYaw.toFixed(2), p: punchAnimTimer > 0 ? 1 : 0 });
+  }
+  const k = Math.min(1, dt * 12);
+  for (const r of remotes.values()) {
+    if (!r.seen) continue;
+    const px = r.x, pz = r.z;
+    r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k; r.yaw = lerpAngle(r.yaw, r.tyaw, k);
+    const sp = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 0.001);
+    const rig = r.m.rig; rig.position.x = r.x; rig.position.z = r.z; rig.rotation.y = r.yaw;
+    if (sp > 0.4) {
+      r.cyc += dt * 10.5 * Math.min(1, sp / player.speed);
+      const sw = Math.sin(r.cyc) * 0.65;
+      r.m.leftLeg.rotation.x = sw; r.m.rightLeg.rotation.x = -sw; r.m.leftArm.rotation.x = -sw * 0.75; r.m.rightArm.rotation.x = sw * 0.75;
+      rig.position.y = Math.abs(Math.cos(r.cyc)) * 0.05;
+    } else {
+      for (const l of [r.m.leftLeg, r.m.rightLeg, r.m.leftArm, r.m.rightArm]) l.rotation.x *= 0.8;
+      rig.position.y *= 0.8;
+    }
+    if (r.pu) r.m.rightArm.rotation.x = -1.4;
+  }
+}
+
+const _moveVec = new THREE.Vector3();
+const _forward = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _pivot = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _npcLook = new THREE.Vector3();
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+
+  if (punchCooldown > 0) punchCooldown = Math.max(0, punchCooldown - dt);
+  if (punchAnimTimer > 0) {
+    punchAnimTimer = Math.max(0, punchAnimTimer - dt);
+    if (!punchHitApplied && punchAnimTimer <= 0.16) {
+      punchHitApplied = true;
+      applyPunchHit();
+    }
+  }
+
+  let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joyY;
+  let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyX;
+  _moveVec.set(s, 0, f);
+  if (_moveVec.length() > 1) _moveVec.normalize();
+  if (cinematic || dialogueOpen) _moveVec.set(0, 0, 0);
+
+  _forward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  _right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  const moveX = _forward.x * _moveVec.z + _right.x * _moveVec.x;
+  const moveZ = _forward.z * _moveVec.z + _right.z * _moveVec.x;
+  const moveSpeed = Math.hypot(moveX, moveZ);
+
+  const nextX = THREE.MathUtils.clamp(player.pos.x + moveX * player.speed * dt, -48.7, 48.7);
+  const nextZ = THREE.MathUtils.clamp(player.pos.z + moveZ * player.speed * dt, -48.7, 48.7);
+  if (!collidesAt(nextX, player.pos.z)) player.pos.x = nextX;
+  if (!collidesAt(player.pos.x, nextZ)) player.pos.z = nextZ;
+
+  cj.rig.position.set(player.pos.x, 0, player.pos.z);
+  if (player.thirdPerson) {
+    if (moveSpeed > 0.05) {
+      const targetYaw = Math.atan2(-moveX, -moveZ);
+      player.modelYaw = lerpAngle(player.modelYaw, targetYaw, Math.min(1, dt * 12));
+    }
+  } else {
+    player.modelYaw = player.yaw;
+  }
+  cj.rig.rotation.y = player.modelYaw;
+
+  const punchSwing = punchAnimTimer > 0 ? Math.sin((1 - punchAnimTimer / 0.28) * Math.PI) : 0;
+
+  if (moveSpeed > 0.05) {
+    player.walkCycle += dt * 10.5 * moveSpeed;
+    const swing = Math.sin(player.walkCycle) * 0.65;
+    cj.leftLeg.rotation.x = swing;
+    cj.rightLeg.rotation.x = -swing;
+    cj.leftArm.rotation.x = -swing * 0.75;
+    cj.rightArm.rotation.x = swing * 0.75 - punchSwing * 1.35;
+    cj.rig.position.y = Math.abs(Math.cos(player.walkCycle)) * 0.05;
+    cj.upperBody.rotation.x = -0.06 - punchSwing * 0.14;
+  } else {
+    player.walkCycle = 0;
+    cj.leftLeg.rotation.x *= 0.8;
+    cj.rightLeg.rotation.x *= 0.8;
+    cj.leftArm.rotation.x *= 0.8;
+    cj.rightArm.rotation.x = cj.rightArm.rotation.x * 0.8 - punchSwing * 1.45;
+    cj.rig.position.y *= 0.8;
+    cj.upperBody.rotation.x = cj.upperBody.rotation.x * 0.8 - punchSwing * 0.14;
+  }
+
+  updatePedestrians(dt, elapsed);
+  updateWeapons(dt);
+
+  if (!player.thirdPerson) {
+    camera.position.set(player.pos.x, 1.72 + punchSwing * 0.05, player.pos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch - punchSwing * 0.04;
+  } else {
+    _pivot.set(player.pos.x, 1.58, player.pos.z);
+    const maxDist = 3.7;
+    const horizDist = Math.cos(player.pitch * 0.75) * maxDist;
+    const vertOffset = Math.sin(-player.pitch * 0.75) * 2.1 + 0.55;
+
+    const dirX = Math.sin(player.yaw);
+    const dirZ = Math.cos(player.yaw);
+
+    let safeDist = horizDist;
+    for (let d = 0.5; d <= horizDist; d += 0.25) {
+      if (collidesAt(_pivot.x + dirX * d, _pivot.z + dirZ * d, 0.25) ||
+          Math.abs(_pivot.x + dirX * d) > 49.2 ||
+          Math.abs(_pivot.z + dirZ * d) > 49.2) {
+        safeDist = Math.max(0.6, d - 0.3);
+        break;
+      }
+    }
+
+    camera.position.set(
+      _pivot.x + dirX * safeDist,
+      THREE.MathUtils.clamp(_pivot.y + vertOffset, 0.45, 7.5),
+      _pivot.z + dirZ * safeDist
+    );
+    _lookTarget.set(_pivot.x - dirX * 0.6, _pivot.y + 0.1, _pivot.z - dirZ * 0.6);
+    camera.lookAt(_lookTarget);
+  }
+
+  for (let i = 0; i < clubLights.length; i++) {
+    clubLights[i].intensity = 2.2 + Math.sin(elapsed * 2.6 + i * 1.4) * 0.35;
+  }
+
+  const dist = Math.hypot(player.pos.x - npc.position.x, player.pos.z - npc.position.z);
+  const clubDist = Math.hypot(player.pos.x - clubManager.position.x, player.pos.z - clubManager.position.z);
+  nearNPC = dist < 3.2;
+  nearClubNPC = clubDist < 3.2;
+  nearShop = Math.hypot(player.pos.x - shopClerk.position.x, player.pos.z - shopClerk.position.z) < 3.2;
+  if (!dialogueOpen) { nearTalk = (nearShop || nearClubNPC || nearNPC) ? null : findTalkPed(); activeContact = nearShop ? 'shop' : (nearClubNPC ? 'club' : (nearTalk ? 'ped' : 'carl')); }
+  prompt.textContent = nearShop ? 'Нажми E / коснись, чтобы зайти в Ammu-Nation' : (nearTalk ? 'Нажми E, чтобы заговорить с прохожим' : 'Нажми E / коснись, чтобы поговорить');
+  if (!dialogueOpen) prompt.style.display = (nearNPC || nearClubNPC || nearShop || nearTalk) ? 'block' : 'none';
+  if (nearNPC) {
+    _npcLook.set(player.pos.x, npc.position.y, player.pos.z);
+    npc.lookAt(_npcLook);
+  }
+  if (nearClubNPC) {
+    _npcLook.set(player.pos.x, clubManager.position.y, player.pos.z);
+    clubManager.lookAt(_npcLook);
+  }
+
+  marker.rotation.z += dt * 0.8;
+  markerA.rotation.y += dt * 0.8;
+  markerB.rotation.y += dt * 0.8;
+  clubMarker.rotation.y += dt * 0.8;
+
+  if (!cinematic && missionStage === 1 && Math.hypot(player.pos.x - pointA.x, player.pos.z - pointA.z) < 2.2) {
+    missionStage = 2;
+    updateMissionHud();
+    showCutscene('Первая точка отмечена', 'Ты добрался до первой точки. Теперь направляйся ко второй — она отмечена голубым маркером.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
+  }
+  if (!cinematic && missionStage === 2 && Math.hypot(player.pos.x - pointB.x, player.pos.z - pointB.z) < 2.2) {
+    missionStage = 3;
+    updateMissionHud();
+    showCutscene('Вторая точка проверена', 'Обе точки обойдены. Теперь возвращайся к Карлу — он ждёт на тротуаре у перекрёстка.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
+  }
+  if (!cinematic && missionStage === 5 && Math.hypot(player.pos.x - clubCheckPoint.x, player.pos.z - clubCheckPoint.z) < 2.2) {
+    missionStage = 6;
+    updateMissionHud();
+    showCutscene('Оборудование проверено', 'DJ-пульт и свет на сцене PULSE LOUNGE работают чисто. Возвращайся к управляющему у входа.', 'ПРОМЕЖУТОЧНАЯ СЦЕНА');
+  }
+
+  if (cinematic && !player.thirdPerson) {
+    camera.position.y = 1.72;
+    camera.rotation.x *= 0.96;
+  }
+  netTick(dt);
+  applyShake();
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
