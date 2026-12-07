@@ -15,6 +15,25 @@ const SPAWN_POINTS = [
   { x: 8.5, z: 0 }
 ];
 
+const VALID_WEAPONS = new Set(['pistol', 'smg', 'shotgun', 'bazooka']);
+const VALID_SHIRTS = new Set(['shirt0', 'shirt1', 'shirt2', 'shirt3', 'shirt4', 'shirt5', 'shirt6']);
+const VALID_PANTS = new Set(['pants0', 'pants1', 'pants2', 'pants3', 'pants4']);
+const VALID_ACC = new Set(['chain', 'glasses', 'cap', 'bandana', 'backpack']);
+
+function sanitizeOutfit(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const shirt = VALID_SHIRTS.has(o.shirt) ? o.shirt : 'shirt0';
+  const pants = VALID_PANTS.has(o.pants) ? o.pants : 'pants0';
+  const acc = Array.isArray(o.acc)
+    ? [...new Set(o.acc.filter(s => VALID_ACC.has(s)))].slice(0, 5)
+    : [];
+  return { shirt, pants, acc };
+}
+
+function sanitizeWeapon(raw) {
+  return VALID_WEAPONS.has(raw) ? raw : null;
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
   if (urlPath === '/' || urlPath === '/index.html') {
@@ -83,7 +102,9 @@ wss.on('connection', (ws) => {
         z: sp.z,
         y: 0,
         hp: MAX_HP,
-        dead: false
+        dead: false,
+        outfit: sanitizeOutfit(m.outfit),
+        weapon: sanitizeWeapon(m.weapon)
       };
 
       const playersList = [];
@@ -95,7 +116,9 @@ wss.on('connection', (ws) => {
           z: p.z,
           y: p.y,
           hp: p.hp,
-          dead: p.dead
+          dead: p.dead,
+          outfit: p.outfit,
+          weapon: p.weapon
         });
       }
 
@@ -117,7 +140,9 @@ wss.on('connection', (ws) => {
         x: playerState.x,
         z: playerState.z,
         hp: playerState.hp,
-        dead: false
+        dead: false,
+        outfit: playerState.outfit,
+        weapon: playerState.weapon
       }, id);
       return;
     }
@@ -137,6 +162,26 @@ wss.on('connection', (ws) => {
         z: me.z,
         y: me.y,
         p: m.p ? 1 : 0
+      }, id);
+      return;
+    }
+
+    if (m.t === 'outfit') {
+      me.outfit = sanitizeOutfit(m.outfit);
+      broadcast(currentRoom, {
+        t: 'outfit',
+        id,
+        outfit: me.outfit
+      }, id);
+      return;
+    }
+
+    if (m.t === 'weapon') {
+      me.weapon = sanitizeWeapon(m.w);
+      broadcast(currentRoom, {
+        t: 'weapon',
+        id,
+        w: me.weapon
       }, id);
       return;
     }
