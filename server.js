@@ -1,78 +1,221 @@
-// Сервер «Маленького 3D-мира»: раздаёт игру и пересылает данные между игроками в комнатах.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const MAX_PER_ROOM = 8;
-// Ищем index.html и в public/, и рядом с server.js (на случай, если папка при загрузке не сохранилась)
-const CANDIDATES = [path.join(__dirname, 'public', 'index.html'), path.join(__dirname, 'index.html')];
-const INDEX = CANDIDATES.find(p => fs.existsSync(p)) || CANDIDATES[0];
-console.log('index.html:', INDEX, fs.existsSync(INDEX) ? '(найден)' : '(НЕ НАЙДЕН)');
+const MAX_PLAYERS = 8;
+const MAX_HP = 100;
+const SPAWN_POINTS = [
+  { x: 0, z: 8.5 },
+  { x: -3.2, z: 8.5 },
+  { x: 3.2, z: 8.5 },
+  { x: 0, z: 11.2 },
+  { x: -8.5, z: 0 },
+  { x: 8.5, z: 0 }
+];
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/healthz') { res.writeHead(200); return res.end('ok'); }
-  fs.readFile(INDEX, (err, data) => {
-    if (err) { res.writeHead(500); return res.end('index.html not found. Искал: ' + CANDIDATES.join(' | ')); }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(data);
-  });
+  const urlPath = req.url.split('?')[0];
+  if (urlPath === '/' || urlPath === '/index.html') {
+    fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Ошибка чтения index.html');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(data);
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
-const rooms = new Map(); // имя комнаты -> Map(id -> ws)
+const wss = new WebSocketServer({ server });
+const rooms = new Map();
 let nextId = 1;
 
-function send(ws, obj) { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-function broadcast(room, obj, except) {
-  const s = JSON.stringify(obj);
-  for (const c of room.values()) if (c !== except && c.readyState === 1) c.send(s);
+function getRoom(name) {
+  if (!rooms.has(name)) rooms.set(name, new Map());
+  return rooms.get(name);
+}
+
+function broadcast(room, obj, exceptId = null) {
+  const raw = JSON.stringify(obj);
+  for (const [id, client] of room.entries()) {
+    if (id !== exceptId && client.ws.readyState === 1) {
+      client.ws.send(raw);
+    }
+  }
 }
 
 wss.on('connection', (ws) => {
-  ws.alive = true;
-  ws.on('pong', () => { ws.alive = true; });
+  const id = String(nextId++);
+  let currentRoom = null;
+  let roomName = 'main';
 
-  ws.on('message', (raw) => {
-    let m; try { m = JSON.parse(raw); } catch { return; }
-    if (m.t === 'join' && !ws.room) {
-      const name = String(m.name || 'Игрок').slice(0, 16);
-      const rname = String(m.room || 'main').slice(0, 24);
-      const room = rooms.get(rname) || new Map();
-      if (room.size >= MAX_PER_ROOM) return send(ws, { t: 'full' });
-      rooms.set(rname, room);
-      ws.id = nextId++; ws.name = name; ws.room = rname;
-      const others = [...room.values()].map(c => ({ id: c.id, name: c.name }));
-      room.set(ws.id, ws);
-      send(ws, { t: 'welcome', id: ws.id, players: others });
-      broadcast(room, { t: 'join', id: ws.id, name }, ws);
+  ws.on('message', (buf) => {
+    let m;
+    try {
+      m = JSON.parse(buf.toString());
+    } catch {
       return;
     }
-    const room = rooms.get(ws.room);
-    if (!room) return;
-    // Состояние и события просто пересылаем остальным, добавляя id отправителя
-    if (m.t === 's' || m.t === 'shot' || m.t === 'boom') {
-      m.id = ws.id;
-      broadcast(room, m, ws);
+
+    if (m.t === 'join') {
+      roomName = String(m.room || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
+      const room = getRoom(roomName);
+      if (room.size >= MAX_PLAYERS) {
+        ws.send(JSON.stringify({ t: 'full' }));
+        ws.close();
+        return;
+      }
+
+      const name = String(m.name || 'Игрок').slice(0, 16);
+      const sp = SPAWN_POINTS[(Number(id) - 1) % SPAWN_POINTS.length];
+      const playerState = {
+        id,
+        name,
+        ws,
+        x: sp.x,
+        z: sp.z,
+        y: 0,
+        hp: MAX_HP,
+        dead: false
+      };
+
+      const playersList = [];
+      for (const p of room.values()) {
+        playersList.push({
+          id: p.id,
+          name: p.name,
+          x: p.x,
+          z: p.z,
+          y: p.y,
+          hp: p.hp,
+          dead: p.dead
+        });
+      }
+
+      room.set(id, playerState);
+      currentRoom = room;
+
+      ws.send(JSON.stringify({
+        t: 'welcome',
+        id,
+        hp: playerState.hp,
+        spawn: sp,
+        players: playersList
+      }));
+
+      broadcast(room, {
+        t: 'join',
+        id,
+        name,
+        x: playerState.x,
+        z: playerState.z,
+        hp: playerState.hp,
+        dead: false
+      }, id);
+      return;
+    }
+
+    if (!currentRoom || !currentRoom.has(id)) return;
+    const me = currentRoom.get(id);
+
+    if (m.t === 's') {
+      if (me.dead) return;
+      me.x = Number(m.x) || 0;
+      me.z = Number(m.z) || 0;
+      me.y = Number(m.y) || 0;
+      broadcast(currentRoom, {
+        t: 's',
+        id,
+        x: me.x,
+        z: me.z,
+        y: me.y,
+        p: m.p ? 1 : 0
+      }, id);
+      return;
+    }
+
+    if (m.t === 'shot') {
+      if (me.dead) return;
+      broadcast(currentRoom, {
+        t: 'shot',
+        id,
+        w: m.w,
+        x: me.x,
+        z: me.z
+      }, id);
+      return;
+    }
+
+    if (m.t === 'boom') {
+      if (me.dead) return;
+      broadcast(currentRoom, {
+        t: 'boom',
+        id,
+        x: Number(m.x) || 0,
+        y: Number(m.y) || 0,
+        z: Number(m.z) || 0
+      }, id);
+      return;
+    }
+
+    if (m.t === 'hit') {
+      if (me.dead) return;
+      const target = currentRoom.get(String(m.target));
+      if (!target || target.dead) return;
+
+      const dmg = Math.max(1, Math.min(100, Math.round(Number(m.dmg) || 0)));
+      const dx = Number(m.dx) || 0;
+      const dz = Number(m.dz) || 0;
+
+      target.hp = Math.max(0, target.hp - dmg);
+      if (target.hp === 0) target.dead = true;
+
+      broadcast(currentRoom, {
+        t: 'hp',
+        id: target.id,
+        from: id,
+        hp: target.hp,
+        dmg,
+        dead: target.dead,
+        dx,
+        dz
+      });
+      return;
+    }
+
+    if (m.t === 'respawn') {
+      if (!me.dead && me.hp > 0) return;
+      const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+      me.hp = MAX_HP;
+      me.dead = false;
+      me.x = sp.x;
+      me.z = sp.z;
+
+      broadcast(currentRoom, {
+        t: 'respawn',
+        id,
+        hp: me.hp,
+        x: sp.x,
+        z: sp.z
+      });
     }
   });
 
   ws.on('close', () => {
-    const room = rooms.get(ws.room);
-    if (!room) return;
-    room.delete(ws.id);
-    broadcast(room, { t: 'leave', id: ws.id });
-    if (room.size === 0) rooms.delete(ws.room);
+    if (!currentRoom) return;
+    currentRoom.delete(id);
+    broadcast(currentRoom, { t: 'leave', id });
+    if (currentRoom.size === 0) rooms.delete(roomName);
   });
 });
 
-// Пинг каждые 25 с: держит соединение живым и убирает «мёртвых» игроков
-setInterval(() => {
-  for (const ws of wss.clients) {
-    if (!ws.alive) { ws.terminate(); continue; }
-    ws.alive = false; ws.ping();
-  }
-}, 25000);
-
-server.listen(PORT, () => console.log('Сервер запущен на порту ' + PORT));
+server.listen(PORT, () => {
+  console.log(`Сервер запущен: http://localhost:${PORT}`);
+});
