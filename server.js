@@ -1,158 +1,266 @@
-// Сервер для игры с друзьями — запускается одной командой: node server.js
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
-const html = fs.readFileSync(path.join(__dirname, 'index.html'));
+const MAX_PLAYERS = 8;
+const MAX_HP = 100;
+const SPAWN_POINTS = [
+  { x: 0, z: 8.5 },
+  { x: -3.2, z: 8.5 },
+  { x: 3.2, z: 8.5 },
+  { x: 0, z: 11.2 },
+  { x: -8.5, z: 0 },
+  { x: 8.5, z: 0 }
+];
+
+const VALID_WEAPONS = new Set(['pistol', 'smg', 'shotgun', 'bazooka']);
+const VALID_SHIRTS = new Set(['shirt0', 'shirt1', 'shirt2', 'shirt3', 'shirt4', 'shirt5', 'shirt6']);
+const VALID_PANTS = new Set(['pants0', 'pants1', 'pants2', 'pants3', 'pants4']);
+const VALID_ACC = new Set(['chain', 'glasses', 'cap', 'bandana', 'backpack']);
+
+function sanitizeOutfit(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const shirt = VALID_SHIRTS.has(o.shirt) ? o.shirt : 'shirt0';
+  const pants = VALID_PANTS.has(o.pants) ? o.pants : 'pants0';
+  const acc = Array.isArray(o.acc)
+    ? [...new Set(o.acc.filter(s => VALID_ACC.has(s)))].slice(0, 5)
+    : [];
+  return { shirt, pants, acc };
+}
+
+function sanitizeWeapon(raw) {
+  return VALID_WEAPONS.has(raw) ? raw : null;
+}
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/health') { res.writeHead(200); res.end('ok'); return; }
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(html);
+  const urlPath = req.url.split('?')[0];
+  if (urlPath === '/' || urlPath === '/index.html') {
+    fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Ошибка чтения index.html');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(data);
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
 });
 
 const wss = new WebSocketServer({ server });
 const rooms = new Map();
 let nextId = 1;
 
-const VALID_SHIRTS = new Set(['shirt0', 'shirt1', 'shirt2', 'shirt3', 'shirt4', 'shirt5', 'shirt6', 'shirt7']);
-const VALID_PANTS  = new Set(['pants0', 'pants1', 'pants2', 'pants3', 'pants4', 'pants5', 'pants6', 'pants7']);
-const VALID_ACC    = new Set(['chain', 'glasses', 'cap', 'bandana', 'backpack']);
-const VALID_WEAPONS = new Set(['pistol', 'smg', 'shotgun', 'bazooka']);
-
-function sanitizeOutfit(raw) {
-  const out = { shirt: 'shirt0', pants: 'pants0', acc: [] };
-  if (!raw || typeof raw !== 'object') return out;
-  if (VALID_SHIRTS.has(raw.shirt)) out.shirt = raw.shirt;
-  if (VALID_PANTS.has(raw.pants)) out.pants = raw.pants;
-  if (Array.isArray(raw.acc)) {
-    for (const a of raw.acc) {
-      if (VALID_ACC.has(a) && !out.acc.includes(a)) out.acc.push(a);
-    }
-  }
-  return out;
-}
-
-function sanitizeWeapon(raw) {
-  return (typeof raw === 'string' && VALID_WEAPONS.has(raw)) ? raw : null;
-}
-
-const SPAWNS = [
-  { x: 0, z: 8.5 },
-  { x: -12, z: -72 },   // Даунтаун
-  { x: -63.2, z: 0 },   // Набережная / пирс
-  { x: 60, z: -14 },    // Пригород
-  { x: 0, z: 72 },      // Промзона
-  { x: -8, z: 12 },
-  { x: 8, z: -8 },
-  { x: 14, z: 4 }
-];
-
 function getRoom(name) {
   if (!rooms.has(name)) rooms.set(name, new Map());
   return rooms.get(name);
 }
 
-function send(ws, obj) {
-  if (ws.readyState === 1) ws.send(JSON.stringify(obj));
-}
-
-function broadcast(room, obj, exceptId) {
-  const msg = JSON.stringify(obj);
-  for (const [id, p] of room) {
-    if (id !== exceptId && p.ws.readyState === 1) p.ws.send(msg);
+function broadcast(room, obj, exceptId = null) {
+  const raw = JSON.stringify(obj);
+  for (const [id, client] of room.entries()) {
+    if (id !== exceptId && client.ws.readyState === 1) {
+      client.ws.send(raw);
+    }
   }
 }
 
 wss.on('connection', (ws) => {
   const id = String(nextId++);
-  let room = null;
+  let currentRoom = null;
+  let roomName = 'main';
 
-  ws.on('message', (raw) => {
+  ws.on('message', (buf) => {
     let m;
-    try { m = JSON.parse(raw); } catch { return; }
-
-    if (m.t === 'join' && !room) {
-      const rname = String(m.room || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
-      room = getRoom(rname);
-      if (room.size >= 8) { send(ws, { t: 'full' }); ws.close(); return; }
-      const name = String(m.name || 'Игрок').trim().slice(0, 16) || 'Игрок';
-      const outfit = sanitizeOutfit(m.outfit);
-      const weapon = sanitizeWeapon(m.weapon);
-      const players = [...room.values()].map(p => ({
-        id: p.id, name: p.name, hp: p.hp, dead: p.dead, outfit: p.outfit, weapon: p.weapon
-      }));
-      const me = { id, name, ws, hp: 100, dead: false, x: 0, z: 8.5, outfit, weapon };
-      room.set(id, me);
-      send(ws, { t: 'welcome', id, players, hp: me.hp, spawn: SPAWNS[0] });
-      broadcast(room, { t: 'join', id, name, hp: me.hp, dead: false, outfit: me.outfit, weapon: me.weapon }, id);
+    try {
+      m = JSON.parse(buf.toString());
+    } catch {
       return;
     }
 
-    if (!room) return;
-    const me = room.get(id);
-    if (!me) return;
+    if (m.t === 'join') {
+      roomName = String(m.room || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
+      const room = getRoom(roomName);
+      if (room.size >= MAX_PLAYERS) {
+        ws.send(JSON.stringify({ t: 'full' }));
+        ws.close();
+        return;
+      }
+
+      const name = String(m.name || 'Игрок').slice(0, 16);
+      const sp = SPAWN_POINTS[(Number(id) - 1) % SPAWN_POINTS.length];
+      const playerState = {
+        id,
+        name,
+        ws,
+        x: sp.x,
+        z: sp.z,
+        y: 0,
+        hp: MAX_HP,
+        dead: false,
+        outfit: sanitizeOutfit(m.outfit),
+        weapon: sanitizeWeapon(m.weapon)
+      };
+
+      const playersList = [];
+      for (const p of room.values()) {
+        playersList.push({
+          id: p.id,
+          name: p.name,
+          x: p.x,
+          z: p.z,
+          y: p.y,
+          hp: p.hp,
+          dead: p.dead,
+          outfit: p.outfit,
+          weapon: p.weapon
+        });
+      }
+
+      room.set(id, playerState);
+      currentRoom = room;
+
+      ws.send(JSON.stringify({
+        t: 'welcome',
+        id,
+        hp: playerState.hp,
+        spawn: sp,
+        players: playersList
+      }));
+
+      broadcast(room, {
+        t: 'join',
+        id,
+        name,
+        x: playerState.x,
+        z: playerState.z,
+        hp: playerState.hp,
+        dead: false,
+        outfit: playerState.outfit,
+        weapon: playerState.weapon
+      }, id);
+      return;
+    }
+
+    if (!currentRoom || !currentRoom.has(id)) return;
+    const me = currentRoom.get(id);
+
+    if (m.t === 's') {
+      if (me.dead) return;
+      me.x = Number(m.x) || 0;
+      me.z = Number(m.z) || 0;
+      me.y = Number(m.y) || 0;
+      broadcast(currentRoom, {
+        t: 's',
+        id,
+        x: me.x,
+        z: me.z,
+        y: me.y,
+        p: m.p ? 1 : 0
+      }, id);
+      return;
+    }
 
     if (m.t === 'outfit') {
       me.outfit = sanitizeOutfit(m.outfit);
-      broadcast(room, { t: 'outfit', id, outfit: me.outfit }, id);
+      broadcast(currentRoom, {
+        t: 'outfit',
+        id,
+        outfit: me.outfit
+      }, id);
       return;
     }
 
     if (m.t === 'weapon') {
       me.weapon = sanitizeWeapon(m.w);
-      broadcast(room, { t: 'weapon', id, w: me.weapon }, id);
+      broadcast(currentRoom, {
+        t: 'weapon',
+        id,
+        w: me.weapon
+      }, id);
       return;
     }
 
-    if (m.t === 's') {
-      me.x = +m.x || 0;
-      me.z = +m.z || 0;
-      broadcast(room, { t: 's', id, x: me.x, z: me.z, y: +m.y || 0, p: m.p ? 1 : 0 }, id);
-    } else if (m.t === 'shot' || m.t === 'boom') {
+    if (m.t === 'shot') {
       if (me.dead) return;
-      if (m.t === 'shot' && m.w) {
-        const w = sanitizeWeapon(m.w);
-        if (w && me.weapon !== w) {
-          me.weapon = w;
-          broadcast(room, { t: 'weapon', id, w: me.weapon }, id);
-        }
-      }
-      broadcast(room, { ...m, id }, id);
-    } else if (m.t === 'hit') {
+      broadcast(currentRoom, {
+        t: 'shot',
+        id,
+        w: m.w,
+        x: me.x,
+        z: me.z
+      }, id);
+      return;
+    }
+
+    if (m.t === 'boom') {
       if (me.dead) return;
-      const targetId = String(m.target || '');
-      if (!targetId || targetId === id) return;
-      const target = room.get(targetId);
+      broadcast(currentRoom, {
+        t: 'boom',
+        id,
+        x: Number(m.x) || 0,
+        y: Number(m.y) || 0,
+        z: Number(m.z) || 0
+      }, id);
+      return;
+    }
+
+    if (m.t === 'hit') {
+      if (me.dead) return;
+      const target = currentRoom.get(String(m.target));
       if (!target || target.dead) return;
-      const dmg = Math.max(1, Math.min(100, Math.round(+m.dmg || 0)));
+
+      const dmg = Math.max(1, Math.min(100, Math.round(Number(m.dmg) || 0)));
+      const dx = Number(m.dx) || 0;
+      const dz = Number(m.dz) || 0;
+
       target.hp = Math.max(0, target.hp - dmg);
       if (target.hp === 0) target.dead = true;
-      broadcast(room, {
-        t: 'hp', id: targetId, from: id, hp: target.hp, dead: target.dead,
-        dx: +m.dx || 0, dz: +m.dz || 0
+
+      broadcast(currentRoom, {
+        t: 'hp',
+        id: target.id,
+        from: id,
+        hp: target.hp,
+        dmg,
+        dead: target.dead,
+        dx,
+        dz
       });
-    } else if (m.t === 'respawn') {
-      if (!me.dead) return;
-      const sp = SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
-      me.hp = 100;
+      return;
+    }
+
+    if (m.t === 'respawn') {
+      if (!me.dead && me.hp > 0) return;
+      const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+      me.hp = MAX_HP;
       me.dead = false;
       me.x = sp.x;
       me.z = sp.z;
-      broadcast(room, { t: 'respawn', id, x: sp.x, z: sp.z, hp: me.hp });
+
+      broadcast(currentRoom, {
+        t: 'respawn',
+        id,
+        hp: me.hp,
+        x: sp.x,
+        z: sp.z
+      });
     }
   });
 
   ws.on('close', () => {
-    if (!room) return;
-    room.delete(id);
-    if (room.size === 0) rooms.delete(room);
-    else broadcast(room, { t: 'leave', id }, id);
+    if (!currentRoom) return;
+    currentRoom.delete(id);
+    broadcast(currentRoom, { t: 'leave', id });
+    if (currentRoom.size === 0) rooms.delete(roomName);
   });
 });
 
 server.listen(PORT, () => {
-  console.log('Сервер игры v19.0 запущен: http://localhost:' + PORT);
+  console.log(`Сервер запущен: http://localhost:${PORT}`);
 });
