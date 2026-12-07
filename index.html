@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v18.1</title>
+<title>Маленький 3D-мир v18.2</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -34,13 +34,24 @@
   #cinematic h2{margin:8px 0;font-size:24px}
   #cinematic p{line-height:1.5;margin:0 0 15px}
   #cinematic button{border:0;border-radius:9px;padding:10px 18px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+  #hpHud{position:fixed;right:14px;top:102px;width:154px;padding:7px 11px;border-radius:11px;background:#102b3cdd;color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #0008}
+  #hpBarWrap{margin-top:5px;height:8px;border-radius:5px;background:#091720;overflow:hidden}
+  #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#e74c3c,#2ecc71);transition:width .15s}
+  #camToggle{top:162px}
+  #punchBtn{top:205px}
+  #damageFlash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,#c0392b99 100%);opacity:0;transition:opacity .15s;z-index:4}
+  #deathScreen{display:none;position:fixed;inset:0;background:#1a0608cc;color:#fff;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:9}
+  #deathScreen h2{margin:0 0 8px;font-size:32px;color:#ff7675;letter-spacing:1px}
+  #deathScreen p{margin:0 0 18px;opacity:.85;font-size:15px}
+  #respawnBtn{border:0;border-radius:11px;padding:12px 24px;background:#f0c35b;color:#222;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 6px 20px #0006}
+  #respawnBtn:hover{background:#ffd97d}
   @media (pointer:coarse){#mobile{display:block}#help{max-width:185px;font-size:11px}}
 </style>
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v18.1</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
- <div id="status">v18.1 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v18.2</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
+ <div id="status">v18.2 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
 <button id="punchBtn" type="button">Удар рукой (F)</button>
@@ -48,6 +59,9 @@
 <div id="dialogue"><b id="speaker">Карл</b><p id="line">Йо! Рад тебя видеть.</p><button id="nextLine">Дальше</button> <button id="declineMission" style="display:none;margin-left:8px;background:#d7e0e5">Не сейчас</button></div>
 <div id="missionHud"></div>
 <div id="moneyHud">$ <span id="moneyValue">500</span></div>
+<div id="hpHud">HP: <span id="hpValue">100</span> / 100<div id="hpBarWrap"><div id="hpBar"></div></div></div>
+<div id="damageFlash"></div>
+<div id="deathScreen"><h2>ВЫ ПОГИБЛИ</h2><p id="deathReason">Здоровье опустилось до нуля</p><button id="respawnBtn" type="button">Переродиться [Enter]</button></div>
 <div id="rewardToast">+$2,500 за миссию</div>
 <div id="cinematic"><div id="cinematicBox"><small id="cineTag">МИССИЯ</small><h2 id="cineTitle">Новый район</h2><p id="cineText"></p><button id="cineButton">Продолжить</button></div></div>
 <div id="mobile"><div id="stick"><div id="knob"></div></div><div id="lookhint">Веди пальцем здесь, чтобы осмотреться</div></div>
@@ -57,7 +71,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v18.1';
+const APP_VERSION = 'v18.2';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -1291,6 +1305,7 @@ let punchCooldown = 0;
 let punchHitApplied = false;
 
 function triggerPunch() {
+  if (player.dead) return;
   if (inv.current) { if (!dialogueOpen && !cinematic) fireWeapon(); return; }
   if (dialogueOpen || cinematic || punchCooldown > 0) return;
   punchAnimTimer = 0.28;
@@ -1313,7 +1328,25 @@ function applyPunchHit() {
       bestPed = ped;
     }
   }
-  if (!bestPed) return;
+  if (!bestPed) {
+    let bestRemote = null;
+    let bestRemoteDist = reach;
+    for (const r of remotes.values()) {
+      if (!r.seen || r.dead) continue;
+      const d = Math.hypot(r.x - hitCenterX, r.z - hitCenterZ);
+      if (d < bestRemoteDist) {
+        bestRemoteDist = d;
+        bestRemote = r;
+      }
+    }
+    if (bestRemote) {
+      const kbX = -Math.sin(player.yaw);
+      const kbZ = -Math.cos(player.yaw);
+      spawnBlood(bestRemote.x, 1.4, bestRemote.z, kbX, kbZ, 6);
+      netHit(bestRemote.id, 25, kbX, kbZ);
+    }
+    return;
+  }
 
   const kbX = -Math.sin(player.yaw);
   const kbZ = -Math.cos(player.yaw);
@@ -1357,15 +1390,96 @@ document.querySelector('#punchBtn').addEventListener('click', (e) => {
 // =========================================================
 // 10. УПРАВЛЕНИЕ, КАМЕРА И ОСНОВНОЙ ЦИКЛ
 // =========================================================
+const SPAWN_POS = new THREE.Vector3(0, 0, 8.5);
 const player = {
-  pos: new THREE.Vector3(0, 0, 8.5),
+  pos: SPAWN_POS.clone(),
   yaw: 0,
   pitch: 0,
   modelYaw: 0,
   speed: 5.5,
   thirdPerson: false,
-  walkCycle: 0
+  walkCycle: 0,
+  hp: 100,
+  maxHp: 100,
+  dead: false
 };
+
+const hpValueEl = document.querySelector('#hpValue');
+const hpBarEl = document.querySelector('#hpBar');
+const damageFlashEl = document.querySelector('#damageFlash');
+const deathScreenEl = document.querySelector('#deathScreen');
+const deathReasonEl = document.querySelector('#deathReason');
+const respawnBtn = document.querySelector('#respawnBtn');
+let damageFlashT = 0;
+
+function updateHpHud() {
+  hpValueEl.textContent = Math.max(0, Math.round(player.hp));
+  hpBarEl.style.width = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100))}%`;
+}
+
+function takePlayerDamage(dmg, dx = 0, dz = 0, reason = 'Вы получили смертельный урон') {
+  if (player.dead) return;
+  player.hp = Math.max(0, player.hp - dmg);
+  updateHpHud();
+  damageFlashT = 0.25;
+  damageFlashEl.style.opacity = '1';
+  shakeAmt = Math.max(shakeAmt, 0.28);
+  spawnBlood(player.pos.x, 1.35, player.pos.z, dx, dz, 7);
+
+  if (player.hp <= 0) {
+    killLocalPlayer(reason);
+  }
+}
+
+function killLocalPlayer(reason = 'Вы погибли') {
+  if (player.dead) return;
+  player.dead = true;
+  player.hp = 0;
+  mouseHeld = false;
+  updateHpHud();
+  if (wardrobeOpen) closeWardrobe();
+  if (dialogueOpen) closeDialogue();
+  if (document.pointerLockElement) document.exitPointerLock();
+
+  setCameraMode(true);
+  cj.rig.rotation.z = Math.PI * 0.48;
+  cj.rig.position.y = 0.26;
+  makePool({ pos: player.pos, pool: null });
+
+  deathReasonEl.textContent = reason;
+  deathScreenEl.style.display = 'flex';
+}
+
+function applyLocalRespawn(x, z, hp = 100) {
+  player.dead = false;
+  player.hp = hp;
+  player.pos.set(x, 0, z);
+  cj.rig.rotation.set(0, player.modelYaw, 0);
+  cj.rig.position.set(x, 0, z);
+  updateHpHud();
+  deathScreenEl.style.display = 'none';
+  if (matchMedia('(pointer:fine)').matches) {
+    try {
+      const r = renderer.domElement.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch {}
+  }
+}
+
+function requestRespawn() {
+  if (!player.dead) return;
+  if (ws && ws.readyState === 1) {
+    netSend({ t: 'respawn' });
+  } else {
+    applyLocalRespawn(SPAWN_POS.x, SPAWN_POS.z, player.maxHp);
+  }
+}
+
+respawnBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  requestRespawn();
+});
+updateHpHud();
 
 const camToggleBtn = document.querySelector('#camToggle');
 const crossEl = document.querySelector('#cross');
@@ -1801,7 +1915,7 @@ tracer.frustumCulled = false; tracer.visible = false; scene.add(tracer);
 // --- интерфейс ---
 const wStyle = document.createElement('style');
 wStyle.textContent = `#wHud{display:none;position:fixed;right:14px;bottom:70px;padding:8px 12px;border-radius:10px;background:#102b3cdd;color:#fff;font:bold 14px Arial}
-#invBtn{position:fixed;right:14px;top:235px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#9fd8ff;font:bold 13px Arial;cursor:pointer;z-index:2}
+#invBtn{position:fixed;right:14px;top:292px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#9fd8ff;font:bold 13px Arial;cursor:pointer;z-index:2}
 #wpanel{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));max-height:80vh;overflow:auto;padding:16px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;z-index:6;box-shadow:0 8px 30px #0007;font-family:Arial,sans-serif}
 .wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #ffffff22}
 #wpanel button{border:0;border-radius:9px;padding:8px 11px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
@@ -1904,6 +2018,7 @@ function hurtPed(ped, dmg, dx, dz) {
   }
 }
 function fireWeapon() {
+  if (player.dead) return;
   const t = inv.current; if (!t || fireCd > 0) return;
   const w = WEAPONS[t];
   if ((inv.ammo[t] || 0) <= 0) {
@@ -1933,7 +2048,18 @@ function fireWeapon() {
         if (vx * vx + vy * vy + vz * vz - tt * tt < r * r) { best = ped; bestT = tt; head = isHead; }
       }
     }
-    if (best) { hurtPed(best, head ? 9999 : w.dmg, _dir.x, _dir.z); spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); } else if (p === 0 && bestT < w.range - 1) spawnPuff(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, 0, 0.5, 0, 0.1, 0.6, 0.6, 0xaa9f90, 0.5, false, 0.2);
+    let bestRemote = null;
+    for (const r of remotes.values()) {
+      if (!r.seen || r.dead) continue;
+      for (const [py, rad, isHead] of [[1.68, 0.22, true], [1.1, 0.36, false], [0.5, 0.3, false]]) {
+        const vx = r.x - _org.x, vy = py - _org.y, vz = r.z - _org.z;
+        const tt = vx * _dir.x + vy * _dir.y + vz * _dir.z;
+        if (tt < start || tt > bestT) continue;
+        if (vx * vx + vy * vy + vz * vz - tt * tt < rad * rad) { best = null; bestRemote = r; bestT = tt; head = isHead; }
+      }
+    }
+    if (bestRemote) { const dmg = head ? 100 : w.dmg; spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); netHit(bestRemote.id, dmg, _dir.x, _dir.z); }
+    else if (best) { hurtPed(best, head ? 9999 : w.dmg, _dir.x, _dir.z); spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); } else if (p === 0 && bestT < w.range - 1) spawnPuff(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, 0, 0.5, 0, 0.1, 0.6, 0.6, 0xaa9f90, 0.5, false, 0.2);
     if (!shown) {
       shown = true;
       const pa = tracer.geometry.attributes.position;
@@ -2065,6 +2191,20 @@ function explode(p) {
       ped.state = 'AVOID'; ped.stateTimer = 4;
     }
   }
+  for (const r of remotes.values()) {
+    if (!r.seen || r.dead) continue;
+    const dx = r.x - p.x, dz = r.z - p.z, d = Math.hypot(dx, dz, 1.1 - p.y);
+    if (d < 5.5) {
+      const dmg = Math.round(100 * (1 - d / 6));
+      spawnBlood(r.x, 1.2, r.z, dx / (d || 1), dz / (d || 1), 14);
+      netHit(r.id, dmg, dx / (d || 1), dz / (d || 1));
+    }
+  }
+  const myExplosionDist = Math.hypot(player.pos.x - p.x, player.pos.z - p.z, 1.1 - p.y);
+  if (myExplosionDist < 5.5) {
+    const selfDmg = Math.round(100 * (1 - myExplosionDist / 6));
+    takePlayerDamage(selfDmg, (player.pos.x - p.x) / (myExplosionDist || 1), (player.pos.z - p.z) / (myExplosionDist || 1), 'Вы подорвались на взрыве');
+  }
 }
 function rocketBlocked(p) {
   if (p.y < 0.05) return true;
@@ -2072,6 +2212,10 @@ function rocketBlocked(p) {
   for (const ped of pedestrians) {
     if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
     if (Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) < 0.5 && p.y < 1.95) return true;
+  }
+  for (const r of remotes.values()) {
+    if (!r.seen || r.dead) continue;
+    if (Math.hypot(p.x - r.x, p.z - r.z) < 0.55 && p.y < 1.95) return true;
   }
   return false;
 }
@@ -2392,49 +2536,82 @@ let ws = null, myId = null, netSendT = 0;
 const roomName = (new URLSearchParams(location.search).get('room') || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'main';
 let myName = '';
 try { myName = localStorage.getItem('pname') || ''; } catch (e) {}
-if (!myName) { myName = (window.prompt('Твоё имя для игры с друзьями:', 'Игрок') || 'Игрок').slice(0, 16); try { localStorage.setItem('pname', myName); } catch (e) {} }
+function askName() { // имя спрашиваем только когда реально подключаемся к серверу
+  if (myName) return;
+  myName = (window.prompt('Твоё имя для игры с друзьями:', 'Игрок') || 'Игрок').slice(0, 16);
+  try { localStorage.setItem('pname', myName); } catch (e) {}
+}
+// Адрес сервера для запуска файла без сайта (с телефона). Пусто = офлайн-режим. Пример: 'wss://maly-mir.onrender.com'
+const SERVER_URL = '';
+function serverUrl() {
+  if (SERVER_URL) return SERVER_URL;
+  if (location.protocol === 'http:' || location.protocol === 'https:') return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  return null;
+}
 
-function nameSprite(name) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const g = c.getContext('2d');
-  g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = '#102b3c'; g.fillStyle = '#fff';
-  g.strokeText(name, 128, 42); g.fillText(name, 128, 42);
+function nameSprite(name, hp = 100) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 84;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
-  sp.scale.set(1.6, 0.4, 1); sp.position.y = 2.15; sp.renderOrder = 10;
+  sp.scale.set(1.6, 0.52, 1); sp.position.y = 2.22; sp.renderOrder = 10;
+  sp.userData = { canvas: c, name };
+  drawRemoteLabel(sp, hp);
   return sp;
 }
-function addRemote(id, name) {
+function drawRemoteLabel(sp, hp) {
+  const c = sp.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.font = 'bold 28px Arial'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = '#102b3c'; g.fillStyle = '#fff';
+  g.strokeText(sp.userData.name, 128, 34); g.fillText(sp.userData.name, 128, 34);
+  const bw = 136, bh = 12, bx = (256 - bw) / 2, by = 48;
+  g.fillStyle = '#0a1822cc'; g.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+  const ratio = Math.max(0, Math.min(1, hp / 100));
+  g.fillStyle = ratio > 0.5 ? '#2ecc71' : (ratio > 0.25 ? '#f1c40f' : '#e74c3c');
+  g.fillRect(bx, by, bw * ratio, bh);
+  sp.material.map.needsUpdate = true;
+}
+function addRemote(id, name, hp = 100, dead = false) {
   if (remotes.has(id)) return;
   const m = buildCJModel();
-  m.rig.add(nameSprite(name));
+  const label = nameSprite(name, hp);
+  m.rig.add(label);
   m.rig.visible = false; scene.add(m.rig);
-  remotes.set(id, { m, name, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, pu: 0, seen: false, cyc: 0 });
+  remotes.set(id, { m, label, id, name, hp, dead, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, pu: 0, seen: false, cyc: 0 });
   updateOnline();
 }
 function removeRemote(id) {
   const r = remotes.get(id); if (!r) return;
   scene.remove(r.m.rig); remotes.delete(id); updateOnline();
 }
-function updateOnline() { statusEl.textContent = 'v18.1 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+function updateOnline() { statusEl.textContent = 'v18.2 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
 const statusEl = document.querySelector('#status');
 
 function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function netShot(t) { netSend({ t: 'shot', w: t, x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2) }); }
 function netBoom(p) { netSend({ t: 'boom', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) }); }
+function netHit(targetId, dmg, dx = 0, dz = 0) { netSend({ t: 'hit', target: targetId, dmg: Math.round(dmg), dx: +dx.toFixed(2), dz: +dz.toFixed(2) }); }
 
 function connect() {
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  const url = serverUrl();
+  if (!url) { statusEl.textContent = 'v18.2 · Офлайн (без друзей)'; return; }
+  askName();
+  try { ws = new WebSocket(url); } catch (err) { statusEl.textContent = 'v18.2 · Неверный адрес сервера'; return; }
   ws.onopen = () => netSend({ t: 'join', room: roomName, name: myName });
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.t === 'welcome') { myId = m.id; m.players.forEach(p => addRemote(p.id, p.name)); updateOnline(); }
+    if (m.t === 'welcome') {
+      myId = m.id;
+      if (typeof m.hp === 'number') { player.hp = m.hp; updateHpHud(); }
+      if (m.spawn) { player.pos.set(m.spawn.x, 0, m.spawn.z); }
+      m.players.forEach(p => addRemote(p.id, p.name, p.hp ?? 100, !!p.dead));
+      updateOnline();
+    }
     else if (m.t === 'full') statusEl.textContent = 'Комната заполнена (макс. 8)';
-    else if (m.t === 'join') addRemote(m.id, m.name);
+    else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead);
     else if (m.t === 'leave') removeRemote(m.id);
     else if (m.t === 's') {
       const r = remotes.get(m.id); if (!r) return;
       r.tx = m.x; r.tz = m.z; r.tyaw = m.y; r.pu = m.p;
-      if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = true; }
+      if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = true; if (r.dead) { r.m.rig.rotation.z = Math.PI * 0.48; r.m.rig.position.y = 0.26; } }
     } else if (m.t === 'shot') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
       if (w) shotSound(w.vol * Math.max(0, 1 - d / 45), w.dur);
@@ -2443,9 +2620,38 @@ function connect() {
       blastFx(new THREE.Vector3(m.x, m.y, m.z));
       shotSound(Math.max(0, 1 - d / 60), 0.5);
       if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
+    } else if (m.t === 'hp') {
+      if (m.id === myId) {
+        const attacker = remotes.get(m.from);
+        const byName = attacker ? `Игрок ${attacker.name} убил вас` : 'Вы погибли';
+        player.hp = m.hp;
+        updateHpHud();
+        damageFlashT = 0.25;
+        damageFlashEl.style.opacity = '1';
+        shakeAmt = Math.max(shakeAmt, 0.28);
+        spawnBlood(player.pos.x, 1.35, player.pos.z, m.dx || 0, m.dz || 0, 8);
+        if (m.dead || player.hp <= 0) killLocalPlayer(byName);
+      } else {
+        const r = remotes.get(m.id); if (!r) return;
+        r.hp = m.hp; r.dead = !!m.dead;
+        drawRemoteLabel(r.label, r.hp);
+        spawnBlood(r.x, 1.35, r.z, m.dx || 0, m.dz || 0, 8);
+        if (r.dead) { r.m.rig.rotation.z = Math.PI * 0.48; r.m.rig.position.y = 0.26; }
+      }
+    } else if (m.t === 'respawn') {
+      if (m.id === myId) {
+        applyLocalRespawn(m.x, m.z, m.hp ?? 100);
+      } else {
+        const r = remotes.get(m.id); if (!r) return;
+        r.hp = m.hp ?? 100; r.dead = false;
+        r.x = r.tx = m.x; r.z = r.tz = m.z;
+        r.m.rig.rotation.set(0, r.yaw, 0);
+        r.m.rig.position.set(r.x, 0, r.z);
+        drawRemoteLabel(r.label, r.hp);
+      }
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.1 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.2 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
 }
 connect();
 
@@ -2457,7 +2663,7 @@ function netTick(dt) {
   }
   const k = Math.min(1, dt * 12);
   for (const r of remotes.values()) {
-    if (!r.seen) continue;
+    if (!r.seen || r.dead) continue;
     const px = r.x, pz = r.z;
     r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k; r.yaw = lerpAngle(r.yaw, r.tyaw, k);
     const sp = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 0.001);
@@ -2581,13 +2787,18 @@ function updateWardrobe(dt) {
 
 
 // =========================================================
-// 16. КЛАВИШИ В ДИАЛОГАХ (v18.1): Enter — основной ответ, Esc / 2 / N — второй вариант
+// 16. КЛАВИШИ В ДИАЛОГАХ (v18.2): Enter — основной ответ, Esc / 2 / N — второй вариант
 // =========================================================
 const keyStyle = document.createElement('style');
 keyStyle.textContent = `@media (pointer:fine){#nextLine::after,#cineButton::after{content:" [Enter]";font-weight:normal;font-size:11px;opacity:.65}#declineMission::after{content:" [Esc]";font-size:11px;opacity:.65}}`;
 document.head.appendChild(keyStyle);
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (player.dead && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
+    e.preventDefault();
+    requestRespawn();
+    return;
+  }
   const cineOn = cine.style.display === 'flex' || cine.style.display === 'block';
   const dlgOn = dialogue.style.display === 'block';
   if (!cineOn && !dlgOn) return;
@@ -2631,7 +2842,7 @@ function animate() {
   let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyX;
   _moveVec.set(s, 0, f);
   if (_moveVec.length() > 1) _moveVec.normalize();
-  if (cinematic || dialogueOpen) _moveVec.set(0, 0, 0);
+  if (cinematic || dialogueOpen || player.dead) _moveVec.set(0, 0, 0);
 
   _forward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
   _right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
@@ -2644,7 +2855,7 @@ function animate() {
   if (!collidesAt(nextX, player.pos.z)) player.pos.x = nextX;
   if (!collidesAt(player.pos.x, nextZ)) player.pos.z = nextZ;
 
-  cj.rig.position.set(player.pos.x, 0, player.pos.z);
+  if (!player.dead) cj.rig.position.set(player.pos.x, 0, player.pos.z);
   if (player.thirdPerson) {
     if (moveSpeed > 0.05) {
       const targetYaw = Math.atan2(-moveX, -moveZ);
@@ -2657,7 +2868,10 @@ function animate() {
 
   const punchSwing = punchAnimTimer > 0 ? Math.sin((1 - punchAnimTimer / 0.28) * Math.PI) : 0;
 
-  if (moveSpeed > 0.05) {
+  if (player.dead) {
+    cj.rig.rotation.z = Math.PI * 0.48;
+    cj.rig.position.set(player.pos.x, 0.26, player.pos.z);
+  } else if (moveSpeed > 0.05) {
     player.walkCycle += dt * 10.5 * moveSpeed;
     const swing = Math.sin(player.walkCycle) * 0.65;
     cj.leftLeg.rotation.x = swing;
@@ -2760,6 +2974,10 @@ function animate() {
   }
   netTick(dt);
   updateWardrobe(dt);
+  if (damageFlashT > 0) {
+    damageFlashT = Math.max(0, damageFlashT - dt);
+    if (damageFlashT <= 0) damageFlashEl.style.opacity = '0';
+  }
   applyShake();
   renderer.render(scene, camera);
 }
