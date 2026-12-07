@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v17</title>
+<title>Маленький 3D-мир v18</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -39,8 +39,8 @@
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v17</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
- <div id="status">v17 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v18</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
+ <div id="status">v18 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
 <button id="punchBtn" type="button">Удар рукой (F)</button>
@@ -57,7 +57,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -353,8 +353,8 @@ function buildCJModel() {
   const rig = new THREE.Group();
 
   const cjSkin = mat(0x6b3e26, 0.85);
-  const cjSinglet = mat(0xf4f4f0, 0.9);
-  const cjJeans = mat(0x284d8c, 0.9);
+  const cjSinglet = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.9, metalness: 0.05 });
+  const cjJeans = new THREE.MeshStandardMaterial({ color: 0x284d8c, roughness: 0.9, metalness: 0.05 });
   const cjBelt = mat(0x1b1a1e, 0.7);
   const cjBuckle = mat(0xd8b45c, 0.4);
   const cjShoeMain = mat(0x1c1e24, 0.7);
@@ -407,6 +407,7 @@ function buildCJModel() {
   leftArm.position.set(-0.41, 0.67, 0);
   upperBody.add(leftArm);
   addMesh(leftArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
+  const sleeveL = addMesh(leftArm, new THREE.BoxGeometry(0.2, 0.2, 0.21), cjSinglet, 0, -0.09, 0); sleeveL.visible = false;
   addMesh(leftArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
   addMesh(leftArm, new THREE.BoxGeometry(0.16, 0.05, 0.17), cjWatch, 0, -0.54, 0);
   addMesh(leftArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
@@ -415,6 +416,7 @@ function buildCJModel() {
   rightArm.position.set(0.41, 0.67, 0);
   upperBody.add(rightArm);
   addMesh(rightArm, new THREE.BoxGeometry(0.17, 0.34, 0.18), cjSkin, 0, -0.15, 0);
+  const sleeveR = addMesh(rightArm, new THREE.BoxGeometry(0.2, 0.2, 0.21), cjSinglet, 0, -0.09, 0); sleeveR.visible = false;
   addMesh(rightArm, new THREE.BoxGeometry(0.15, 0.32, 0.16), cjSkin, 0, -0.45, 0);
   addMesh(rightArm, new THREE.BoxGeometry(0.13, 0.13, 0.14), cjSkin, 0, -0.65, 0);
 
@@ -432,7 +434,7 @@ function buildCJModel() {
   const leftLeg = makeLeg(-0.155);
   const rightLeg = makeLeg(0.155);
 
-  return { rig, upperBody, head, leftArm, rightArm, leftLeg, rightLeg };
+  return { rig, upperBody, head, leftArm, rightArm, leftLeg, rightLeg, shirtMat: cjSinglet, pantsMat: cjJeans, sleeves: [sleeveL, sleeveR] };
 }
 
 function buildPedestrianModel(preset) {
@@ -2411,7 +2413,7 @@ function removeRemote(id) {
   const r = remotes.get(id); if (!r) return;
   scene.remove(r.m.rig); remotes.delete(id); updateOnline();
 }
-function updateOnline() { statusEl.textContent = 'v17 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+function updateOnline() { statusEl.textContent = 'v18 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
 const statusEl = document.querySelector('#status');
 
 function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -2441,7 +2443,7 @@ function connect() {
       if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v17 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
 }
 connect();
 
@@ -2469,6 +2471,110 @@ function netTick(dt) {
     }
     if (r.pu) r.m.rightArm.rotation.x = -1.4;
   }
+}
+
+
+// =========================================================
+// 15. МАГАЗИН ОДЕЖДЫ (v18): маркер, осмотр персонажа, покупка и переодевание
+// =========================================================
+const CLOTHES_X = -12, CLOTHES_Z = 5.6; // позиция маркера (тротуар слева от центра)
+const CLOTHES = {
+  shirt: [
+    { id: 'shirt0', name: 'Белая майка (своя)', color: 0xf4f4f0, price: 0,   sleeves: false },
+    { id: 'shirt1', name: 'Красная футболка',   color: 0xc0392b, price: 150, sleeves: true },
+    { id: 'shirt2', name: 'Чёрная футболка',    color: 0x1e1e24, price: 200, sleeves: true },
+    { id: 'shirt3', name: 'Зелёная футболка',   color: 0x2e8b57, price: 250, sleeves: true }
+  ],
+  pants: [
+    { id: 'pants0', name: 'Синие джинсы (свои)', color: 0x284d8c, price: 0 },
+    { id: 'pants1', name: 'Чёрные брюки',        color: 0x1d1d22, price: 200 },
+    { id: 'pants2', name: 'Хаки карго',          color: 0x7a7447, price: 250 },
+    { id: 'pants3', name: 'Светлые джинсы',      color: 0xc9d3dc, price: 300 }
+  ]
+};
+// Гардероб: свои вещи (id *0) всегда в owned, поэтому после переодевания их можно надеть снова
+const wardrobe = { owned: { shirt0: true, pants0: true }, equipped: { shirt: 'shirt0', pants: 'pants0' } };
+
+function applyOutfit(model, outfit) { // работает для любой модели СиДжея (в т.ч. чужих игроков)
+  const sh = CLOTHES.shirt.find(i => i.id === outfit.shirt), pa = CLOTHES.pants.find(i => i.id === outfit.pants);
+  if (sh) { model.shirtMat.color.setHex(sh.color); model.sleeves.forEach(m => m.visible = sh.sleeves); }
+  if (pa) model.pantsMat.color.setHex(pa.color);
+}
+function netOutfit() { /* v19: здесь отправлять wardrobe.equipped остальным игрокам и вызывать applyOutfit(r.m, ...) у получателей */ }
+
+const clothesMarker = makeQuestMarker(new THREE.Vector3(CLOTHES_X, 0, CLOTHES_Z), 0xc77dff, 'ОДЕЖДА');
+clothesMarker.visible = true;
+let wardrobeOpen = false, wardrobeArmed = true, wardrobeTab = 'shirt', wardrobeSave = null;
+
+const cStyle = document.createElement('style');
+cStyle.textContent = `#cpanel{display:none;position:fixed;left:14px;top:50%;transform:translateY(-50%);width:min(310px,calc(100% - 28px));max-height:76vh;overflow:auto;padding:14px;border:1px solid #ffffff55;border-radius:16px;background:#142b36ee;color:#fff;box-shadow:0 8px 30px #0007;font-size:14px;z-index:4}
+#cpanel h3{margin:0 0 4px;color:#ffd36b}#cpanel .hint{font-size:12px;opacity:.75;margin-bottom:10px}
+#cpanel .tabs{display:flex;gap:6px;margin-bottom:6px}
+#cpanel button{border:0;border-radius:9px;padding:8px 11px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
+#cpanel button.tab{flex:1;background:#2b4656;color:#fff}#cpanel button.tab.on{background:#c77dff;color:#1a1020}
+#cpanel button:disabled{opacity:.45;cursor:default}
+#cpanel .crow{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #ffffff22}
+#cpanel .sw{width:22px;height:22px;border-radius:6px;border:2px solid #fff;flex:none}#cpanel .nm{flex:1}
+#cpanel .exit{width:100%;margin-top:10px;background:#d7e0e5}`;
+document.head.appendChild(cStyle);
+const cpanel = document.createElement('div'); cpanel.id = 'cpanel'; document.body.appendChild(cpanel);
+
+function renderWardrobe() {
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  let h = '<h3>Магазин одежды</h3><div class="hint">Тяни мышью / пальцем, чтобы осмотреть персонажа</div><div class="tabs">' +
+    `<button class="tab ${wardrobeTab === 'shirt' ? 'on' : ''}" data-tab="shirt">Футболки</button><button class="tab ${wardrobeTab === 'pants' ? 'on' : ''}" data-tab="pants">Штаны</button></div>`;
+  for (const it of CLOTHES[wardrobeTab]) {
+    const owned = !!wardrobe.owned[it.id], on = wardrobe.equipped[wardrobeTab] === it.id;
+    const btn = on ? '<button disabled>Надето</button>' : owned ? `<button data-act="wear" data-id="${it.id}">Надеть</button>` : `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
+    h += `<div class="crow"><div class="sw" style="background:${hex(it.color)}"></div><div class="nm">${it.name}</div>${btn}</div>`;
+  }
+  cpanel.innerHTML = h + '<button class="exit" data-act="exit">Выйти из магазина</button>';
+}
+cpanel.addEventListener('click', e => {
+  e.stopPropagation();
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { wardrobeTab = b.dataset.tab; return renderWardrobe(); }
+  if (b.dataset.act === 'exit') return closeWardrobe();
+  const it = [...CLOTHES.shirt, ...CLOTHES.pants].find(i => i.id === b.dataset.id); if (!it) return;
+  if (b.dataset.act === 'buy') {
+    if (money < it.price) return;
+    money -= it.price; updateMoney(); wardrobe.owned[it.id] = true;
+  }
+  wardrobe.equipped[it.id.startsWith('shirt') ? 'shirt' : 'pants'] = it.id;
+  applyOutfit(cj, wardrobe.equipped); netOutfit(); renderWardrobe();
+});
+
+function openWardrobe() {
+  if (wardrobeOpen || cinematic || dialogueOpen) return;
+  wardrobeOpen = true; wardrobeArmed = false;
+  cinematic = true; // переиспользуем флаг: блокирует ходьбу, стрельбу, диалоги и т.п.
+  wardrobeSave = { third: player.thirdPerson, yaw: player.yaw, pitch: player.pitch, gun: inv.current };
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (inv.current) equip(null);
+  setCameraMode(true);
+  player.yaw = player.modelYaw + Math.PI; player.pitch = 0; // камера спереди персонажа
+  prompt.style.display = 'none';
+  renderWardrobe(); cpanel.style.display = 'block';
+}
+function closeWardrobe() {
+  if (!wardrobeOpen) return;
+  wardrobeOpen = false; cinematic = false; cpanel.style.display = 'none';
+  setCameraMode(wardrobeSave.third); player.yaw = wardrobeSave.yaw; player.pitch = wardrobeSave.pitch;
+  if (wardrobeSave.gun) equip(wardrobeSave.gun);
+}
+addEventListener('keydown', e => { if (wardrobeOpen && (e.code === 'Escape' || e.code === 'KeyE')) closeWardrobe(); });
+// вращение камеры мышью вокруг персонажа (пока камера «залочена» в магазине)
+renderer.domElement.addEventListener('pointermove', e => {
+  if (wardrobeOpen && e.pointerType === 'mouse' && (e.buttons & 1)) {
+    player.yaw -= e.movementX * 0.006;
+    player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.004, -0.6, 0.5);
+  }
+});
+function updateWardrobe(dt) {
+  clothesMarker.rotation.y += dt * 0.8;
+  const d = Math.hypot(player.pos.x - CLOTHES_X, player.pos.z - CLOTHES_Z);
+  if (d > 2.6) wardrobeArmed = true; // повторный вход — только после того, как отошёл от маркера
+  else if (d < 1.0 && wardrobeArmed && !wardrobeOpen && !cinematic && !dialogueOpen) openWardrobe();
 }
 
 const _moveVec = new THREE.Vector3();
@@ -2552,7 +2658,7 @@ function animate() {
     camera.rotation.x = player.pitch - punchSwing * 0.04;
   } else {
     _pivot.set(player.pos.x, 1.58, player.pos.z);
-    const maxDist = 3.7;
+    const maxDist = wardrobeOpen ? 2.7 : 3.7;
     const horizDist = Math.cos(player.pitch * 0.75) * maxDist;
     const vertOffset = Math.sin(-player.pitch * 0.75) * 2.1 + 0.55;
 
@@ -2625,6 +2731,7 @@ function animate() {
     camera.rotation.x *= 0.96;
   }
   netTick(dt);
+  updateWardrobe(dt);
   applyShake();
   renderer.render(scene, camera);
 }
