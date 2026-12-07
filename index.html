@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v18.3</title>
+<title>Маленький 3D-мир v19.0</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
   #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 5px #183044}
-  #help{position:absolute;top:14px;left:14px;padding:10px 13px;border-radius:12px;background:#102b3c99;font-size:13px;line-height:1.5}
+  #help{position:absolute;top:14px;left:14px;padding:10px 13px;border-radius:12px;background:#102b3c99;font-size:13px;line-height:1.45}
+  #zoneHud{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff33;color:#ffd36b;font-weight:bold}
   #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
   #status{position:absolute;right:14px;top:14px;background:#102b3c99;padding:8px 11px;border-radius:10px;font-size:12px}
   #camToggle{position:fixed;right:14px;top:162px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2}
@@ -25,7 +26,7 @@
   #dialogue b{display:block;margin-bottom:7px;color:#ffd36b}
   #dialogue p{margin:0 0 12px;line-height:1.45}
   #dialogue button{border:0;border-radius:9px;padding:9px 14px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
-  #missionHud{display:none;position:fixed;left:14px;bottom:14px;max-width:260px;padding:11px 14px;border-radius:12px;background:#102b3cdd;color:white;font-size:13px;line-height:1.45}
+  #missionHud{display:none;position:fixed;left:14px;bottom:14px;max-width:280px;padding:11px 14px;border-radius:12px;background:#102b3cdd;color:white;font-size:13px;line-height:1.45}
   #moneyHud{position:fixed;right:14px;top:58px;padding:9px 13px;border-radius:11px;background:#102b3cdd;color:#9df2a5;font-size:18px;font-weight:bold;text-shadow:0 1px 3px #0008}
   #rewardToast{display:none;position:fixed;top:192px;right:14px;padding:10px 14px;border-radius:10px;background:#1c603beF;color:#d9ffdf;font-weight:bold;box-shadow:0 4px 16px #0005}
   #cinematic{display:none;position:fixed;inset:0;background:linear-gradient(180deg,#07111c22,#07111cdd);color:white;align-items:flex-end;justify-content:center;padding:30px 18px 9vh;text-align:center;z-index:5}
@@ -43,13 +44,13 @@
   #deathScreen p{margin:0 0 18px;opacity:.85;font-size:15px}
   #respawnBtn{border:0;border-radius:11px;padding:12px 24px;background:#f0c35b;color:#222;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 6px 20px #0006}
   #respawnBtn:hover{background:#ffd97d}
-  @media (pointer:coarse){#mobile{display:block}#help{max-width:185px;font-size:11px}}
+  @media (pointer:coarse){#mobile{display:block}#help{max-width:190px;font-size:11px}}
 </style>
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v18.3</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>E — заговорить · R — ограбить (под прицелом)<br>Esc — отпустить мышь</div>
- <div id="status">v18.3 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v19.0</b><br>WASD — ходить · Shift — бег · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать · I — инвентарь<br>C — одежда · E — заговорить · R — ограбить<br>Esc — отпустить мышь<div id="zoneHud">Район: Старый Центр</div></div>
+ <div id="status">v19.0 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <button id="camToggle" type="button">Вид: 1-е лицо (V)</button>
 <button id="punchBtn" type="button">Удар рукой (F)</button>
@@ -69,13 +70,15 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v18.3';
+const APP_VERSION = 'v19.0';
+const MAP_HALF = 150; // Мир 300x300 (в 9 раз больше по площади!)
+const WATER_EDGE_X = -68; // Береговая линия на западе
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
-scene.fog = new THREE.Fog(0x9bd5f2, 28, 70);
+scene.fog = new THREE.Fog(0x9bd5f2, 55, 175);
 
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 115);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 240);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -86,13 +89,14 @@ document.body.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x6a805e, 2.05));
 const sun = new THREE.DirectionalLight(0xfff6e5, 2.25);
-sun.position.set(-10, 18, 9);
+sun.position.set(-35, 65, 30);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -45;
-sun.shadow.camera.right = 45;
-sun.shadow.camera.top = 45;
-sun.shadow.camera.bottom = -45;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -125;
+sun.shadow.camera.right = 125;
+sun.shadow.camera.top = 125;
+sun.shadow.camera.bottom = -125;
+sun.shadow.camera.far = 220;
 scene.add(sun);
 
 const matCache = new Map();
@@ -109,6 +113,8 @@ function emissiveMat(color, emissive, intensity = 1.2) {
 }
 
 function makeFacadeTexture(baseHex, trimHex, winLitHex, winDarkHex, cols = 4, rows = 3) {
+  const key = `fac_${baseHex}_${trimHex}_${winLitHex}_${winDarkHex}_${cols}_${rows}`;
+  if (matCache.has(key)) return matCache.get(key);
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -126,10 +132,10 @@ function makeFacadeTexture(baseHex, trimHex, winLitHex, winDarkHex, cols = 4, ro
   const cellH = 256 / rows;
   for (let r = 0; r < rows; r++) {
     for (let cl = 0; cl < cols; cl++) {
-      const wx = cl * cellW + cellW * 0.24;
-      const wy = r * cellH + cellH * 0.26;
-      const ww = cellW * 0.52;
-      const wh = cellH * 0.48;
+      const wx = cl * cellW + cellW * 0.22;
+      const wy = r * cellH + cellH * 0.24;
+      const ww = cellW * 0.56;
+      const wh = cellH * 0.52;
 
       ctx.fillStyle = trimHex;
       ctx.fillRect(wx - 3, wy - 3, ww + 6, wh + 6);
@@ -146,22 +152,95 @@ function makeFacadeTexture(baseHex, trimHex, winLitHex, winDarkHex, cols = 4, ro
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  matCache.set(key, tex);
   return tex;
 }
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), mat(0x63a356, 0.95));
+// =========================================================
+// ЗЕМЛЯ, ПЛЯЖ, ВОДА И ПРОСТРАНСТВЕННАЯ СЕТКА КОЛЛИЗИЙ
+// =========================================================
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), mat(0x63a356, 0.95));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
+// Песчаный пляж на западе
+const beachSand = new THREE.Mesh(new THREE.BoxGeometry(24, 0.04, 300), mat(0xe6d29c, 0.96));
+beachSand.position.set(-56, 0.015, 0);
+beachSand.receiveShadow = true;
+scene.add(beachSand);
+
+// Анимированная вода (океан на западе x < -68)
+const waterGeo = new THREE.PlaneGeometry(86, 300, 26, 60);
+waterGeo.rotateX(-Math.PI / 2);
+const waterBasePos = Float32Array.from(waterGeo.attributes.position.array);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: 0x1ca3c7,
+  roughness: 0.22,
+  metalness: 0.15,
+  transparent: true,
+  opacity: 0.88
+});
+const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+waterMesh.position.set(-109, -0.08, 0);
+waterMesh.receiveShadow = true;
+scene.add(waterMesh);
+
+// Полоса прибоя у берега
+const surfFoam = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.6, 300),
+  new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.55, depthWrite: false })
+);
+surfFoam.rotation.x = -Math.PI / 2;
+surfFoam.position.set(WATER_EDGE_X + 0.6, 0.045, 0);
+scene.add(surfFoam);
+
+// Пространственная хэш-сетка коллизий для быстрого FPS на большой карте
+const CELL_SIZE = 12;
+const collisionGrid = new Map();
 const collisionBoxes = [];
+
 function addCollider(x, y, z, sx, sy, sz) {
   if (sy < 0.45) return;
-  collisionBoxes.push({
+  const c = {
     minX: x - sx / 2, maxX: x + sx / 2,
     minZ: z - sz / 2, maxZ: z + sz / 2,
     minY: y - sy / 2, maxY: y + sy / 2
-  });
+  };
+  collisionBoxes.push(c);
+  const gx0 = Math.floor(c.minX / CELL_SIZE);
+  const gx1 = Math.floor(c.maxX / CELL_SIZE);
+  const gz0 = Math.floor(c.minZ / CELL_SIZE);
+  const gz1 = Math.floor(c.maxZ / CELL_SIZE);
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const k = `${gx}_${gz}`;
+      if (!collisionGrid.has(k)) collisionGrid.set(k, []);
+      collisionGrid.get(k).push(c);
+    }
+  }
+}
+
+function queryColliders(x, z, r = 0.5) {
+  const gx0 = Math.floor((x - r) / CELL_SIZE);
+  const gx1 = Math.floor((x + r) / CELL_SIZE);
+  const gz0 = Math.floor((z - r) / CELL_SIZE);
+  const gz1 = Math.floor((z + r) / CELL_SIZE);
+  if (gx0 === gx1 && gz0 === gz1) {
+    return collisionGrid.get(`${gx0}_${gz0}`) || [];
+  }
+  const out = [];
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const cell = collisionGrid.get(`${gx}_${gz}`);
+      if (cell) {
+        for (let i = 0; i < cell.length; i++) {
+          if (!out.includes(cell[i])) out.push(cell[i]);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function box(x, y, z, sx, sy, sz, color, collide = true, roughness = 0.85) {
@@ -174,13 +253,13 @@ function box(x, y, z, sx, sy, sz, color, collide = true, roughness = 0.85) {
   return m;
 }
 
-box(0, 1, -50, 100, 2, 0.5, 0xc5b38b);
-box(0, 1,  50, 100, 2, 0.5, 0xc5b38b);
-box(-50, 1, 0, 0.5, 2, 100, 0xc5b38b);
-box( 50, 1, 0, 0.5, 2, 100, 0xc5b38b);
+// Периметр карты (север, юг, восток — стены; запад — набережная у океана)
+box(0, 1.2, -150, 300, 2.4, 0.8, 0xc5b38b);
+box(0, 1.2,  150, 300, 2.4, 0.8, 0xc5b38b);
+box(150, 1.2, 0, 0.8, 2.4, 300, 0xc5b38b);
 
 // =========================================================
-// 1. ДОРОГИ, ПЕРЕКРЁСТКИ И СЕГМЕНТИРОВАННЫЕ ТРОТУАРЫ
+// 1. ДОРОГИ, ПЕРЕКРЁСТКИ И СЕГМЕНТИРОВАННЫЕ ТРОТУАРЫ (300x300)
 // =========================================================
 const asphalt = mat(0x2f3338, 0.92);
 const sidewalk = mat(0xb9b5aa, 0.9);
@@ -206,69 +285,100 @@ function curb(x, z, w, d) {
   scene.add(c);
 }
 
-road(0, 0, 9, 99.5);
-road(0, 0, 99.5, 9);
-road(-25, 0, 6, 99.5);
-road( 25, 0, 6, 99.5);
-road(0, -25, 99.5, 6);
-road(0,  25, 99.5, 6);
-
-const roadSegments = [
-  [-49.75, -28.0],
-  [-22.0,  -4.5],
-  [  4.5,  22.0],
-  [ 28.0,  49.75]
+const V_ROADS = [
+  { x: -50, w: 7, zMin: -145, zMax: 145 }, // Приморский бульвар
+  { x: -25, w: 6, zMin: -145, zMax: 145 },
+  { x:   0, w: 9, zMin: -145, zMax: 145 }, // Центральный проспект
+  { x:  25, w: 6, zMin: -145, zMax: 145 },
+  { x:  50, w: 7, zMin: -145, zMax: 145 },
+  { x:  95, w: 7, zMin: -115, zMax: 115 }, // Пригородное шоссе
+  { x: 135, w: 6, zMin: -115, zMax: 115 }  // Восточная объездная
 ];
 
-for (const [a, b] of roadSegments) {
-  const len = b - a;
-  const mid = (a + b) / 2;
+const H_ROADS = [
+  { z: -120, d: 7, xMin: -54, xMax: 54 },  // Северный бульвар (Даунтаун)
+  { z:  -75, d: 7, xMin: -54, xMax: 138 }, // Деловой проспект
+  { z:  -25, d: 6, xMin: -54, xMax: 138 },
+  { z:    0, d: 9, xMin: -54, xMax: 138 }, // Главная магистраль
+  { z:   25, d: 6, xMin: -54, xMax: 138 },
+  { z:   75, d: 7, xMin: -54, xMax: 138 }, // Портовый проспект
+  { z:  120, d: 7, xMin: -54, xMax: 54 }   // Южная набережная доков
+];
 
-  for (const s of [-1, 1]) {
-    pavement(s * 5.6, mid, 2.0, len);
-    curb(s * 4.58, mid, 0.16, len);
+for (const vr of V_ROADS) road(vr.x, (vr.zMin + vr.zMax) / 2, vr.w, vr.zMax - vr.zMin);
+for (const hr of H_ROADS) road((hr.xMin + hr.xMax) / 2, hr.z, hr.xMax - hr.xMin, hr.d);
 
-    pavement(mid, s * 5.6, len, 2.0);
-    curb(mid, s * 4.58, len, 0.16);
+// Сегментированные тротуары и бордюры между перекрёстками
+for (const vr of V_ROADS) {
+  const crossings = H_ROADS
+    .filter(hr => vr.x >= hr.xMin - 1 && vr.x <= hr.xMax + 1 && hr.z >= vr.zMin && hr.z <= vr.zMax)
+    .map(hr => ({ min: hr.z - hr.d / 2, max: hr.z + hr.d / 2 }))
+    .sort((a, b) => a.min - b.min);
+
+  let cur = vr.zMin;
+  const intervals = [];
+  for (const cr of crossings) {
+    if (cr.min - cur > 1.0) intervals.push([cur, cr.min]);
+    cur = Math.max(cur, cr.max);
   }
+  if (vr.zMax - cur > 1.0) intervals.push([cur, vr.zMax]);
 
-  for (const lane of [-25, 25]) {
+  const swW = vr.w >= 9 ? 2.0 : 1.6;
+  for (const [a, b] of intervals) {
+    const len = b - a;
+    const mid = (a + b) / 2;
     for (const s of [-1, 1]) {
-      pavement(lane + s * 3.85, mid, 1.5, len);
-      curb(lane + s * 3.08, mid, 0.16, len);
-
-      pavement(mid, lane + s * 3.85, len, 1.5);
-      curb(mid, lane + s * 3.08, len, 0.16);
+      pavement(vr.x + s * (vr.w / 2 + swW / 2), mid, swW, len);
+      curb(vr.x + s * (vr.w / 2 + 0.08), mid, 0.16, len);
     }
   }
 }
 
-function isIntersection(pos) {
-  return Math.abs(pos) < 5.5 || Math.abs(Math.abs(pos) - 25) < 4.0;
+for (const hr of H_ROADS) {
+  const crossings = V_ROADS
+    .filter(vr => hr.z >= vr.zMin - 1 && hr.z <= vr.zMax + 1 && vr.x >= hr.xMin && vr.x <= hr.xMax)
+    .map(vr => ({ min: vr.x - vr.w / 2, max: vr.x + vr.w / 2 }))
+    .sort((a, b) => a.min - b.min);
+
+  let cur = hr.xMin;
+  const intervals = [];
+  for (const cr of crossings) {
+    if (cr.min - cur > 1.0) intervals.push([cur, cr.min]);
+    cur = Math.max(cur, cr.max);
+  }
+  if (hr.xMax - cur > 1.0) intervals.push([cur, hr.xMax]);
+
+  const swD = hr.d >= 9 ? 2.0 : 1.6;
+  for (const [a, b] of intervals) {
+    const len = b - a;
+    const mid = (a + b) / 2;
+    for (const s of [-1, 1]) {
+      pavement(mid, hr.z + s * (hr.d / 2 + swD / 2), len, swD);
+      curb(mid, hr.z + s * (hr.d / 2 + 0.08), len, 0.16);
+    }
+  }
 }
-for (let q = -46; q <= 46; q += 5.5) {
-  if (isIntersection(q)) continue;
-  const v1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 2.5), lineMat);
-  v1.position.set(0, 0.045, q);
-  scene.add(v1);
 
-  const v2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.02, 0.13), lineMat);
-  v2.position.set(q, 0.045, 0);
-  scene.add(v2);
-
-  for (const lane of [-25, 25]) {
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 2.4), lineMat);
-    s1.position.set(lane, 0.045, q);
-    scene.add(s1);
-
-    const s2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.11), lineMat);
-    s2.position.set(q, 0.045, lane);
-    scene.add(s2);
+// Дорожная разметка
+for (const vr of V_ROADS) {
+  for (let z = vr.zMin + 3; z <= vr.zMax - 3; z += 6.0) {
+    if (H_ROADS.some(hr => vr.x >= hr.xMin - 2 && vr.x <= hr.xMax + 2 && Math.abs(z - hr.z) < hr.d / 2 + 1.2)) continue;
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 2.6), lineMat);
+    dash.position.set(vr.x, 0.045, z);
+    scene.add(dash);
+  }
+}
+for (const hr of H_ROADS) {
+  for (let x = hr.xMin + 3; x <= hr.xMax - 3; x += 6.0) {
+    if (V_ROADS.some(vr => hr.z >= vr.zMin - 2 && hr.z <= vr.zMax + 2 && Math.abs(x - vr.x) < vr.w / 2 + 1.2)) continue;
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, 0.13), lineMat);
+    dash.position.set(x, 0.045, hr.z);
+    scene.add(dash);
   }
 }
 
 // =========================================================
-// 2. УЛУЧШЕННЫЕ ДОМИКИ В КВАРТАЛАХ И ДЕРЕВЬЯ
+// 2. УНИКАЛЬНЫЕ РАЙОНЫ И ДОСТОПРИМЕЧАТЕЛЬНОСТИ
 // =========================================================
 function buildDetailedHouse(x, z, w, d, h, wallColor, roofColor, doorSide = 'S') {
   const g = new THREE.Group();
@@ -329,33 +439,419 @@ function buildDetailedHouse(x, z, w, d, h, wallColor, roofColor, doorSide = 'S')
   }
 }
 
+function addTree(x, z, scale = 1) {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.26 * scale, 1.6 * scale, 8), mat(0x795335, 0.92));
+  trunk.position.set(x, 0.8 * scale, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  addCollider(x, 0.8 * scale, z, 0.55 * scale, 1.6 * scale, 0.55 * scale);
+
+  const crownMain = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1 * scale, 1), mat(0x347d48, 0.88));
+  crownMain.position.set(x, 2.1 * scale, z);
+  crownMain.castShadow = true;
+  scene.add(crownMain);
+
+  const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75 * scale, 1), mat(0x439456, 0.88));
+  crownTop.position.set(x + 0.2 * scale, 2.75 * scale, z - 0.15 * scale);
+  crownTop.castShadow = true;
+  scene.add(crownTop);
+}
+
+function addPalmTree(x, z, tilt = 0.14) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.z = tilt;
+  g.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(g);
+
+  const segs = 5;
+  for (let i = 0; i < segs; i++) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2 - i * 0.015, 0.24 - i * 0.015, 1.1, 7), mat(0x8a6440, 0.92));
+    t.position.set(Math.sin(i * 0.25) * 0.2, 0.55 + i * 1.0, 0);
+    t.rotation.z = -i * 0.05;
+    t.castShadow = true;
+    g.add(t);
+  }
+  addCollider(x, 1.5, z, 0.55, 3.0, 0.55);
+
+  const topY = 5.4, topX = 0.35;
+  for (let a = 0; a < 6; a++) {
+    const ang = (a / 6) * Math.PI * 2;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 2.3), mat(0x2e8b47, 0.8));
+    leaf.position.set(topX + Math.sin(ang) * 1.05, topY - 0.12, Math.cos(ang) * 1.05);
+    leaf.rotation.y = ang;
+    leaf.rotation.x = 0.34;
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+}
+
+function addStreetLamp(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  scene.add(g);
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 4.4, 8), mat(0x272b33, 0.6, 0.5));
+  pole.position.y = 2.2;
+  pole.castShadow = true;
+  g.add(pole);
+  addCollider(x, 1.5, z, 0.28, 3.0, 0.28);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.1), mat(0x272b33, 0.6));
+  arm.position.set(0, 4.35, 0.45);
+  g.add(arm);
+
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.42), emissiveMat(0xfff1c2, 0xffd573, 1.4));
+  bulb.position.set(0, 4.28, 0.9);
+  g.add(bulb);
+}
+
+// --- 2A. СТАРЫЙ ЦЕНТР И ЖИЛЫЕ КВАРТАЛЫ ---
 buildDetailedHouse(-13.5, -15.5, 3.2, 3.0, 2.9, 0xd66b55, 0x5c3d2e, 'S');
 buildDetailedHouse( 13.5, -14.0, 3.2, 3.0, 2.4, 0xe2b64f, 0x5e4736, 'S');
 buildDetailedHouse(-13.5,  14.0, 3.2, 3.2, 2.8, 0x7197c8, 0x3f4c63, 'E');
 buildDetailedHouse( 13.5,  15.0, 3.4, 3.0, 3.1, 0xc77ca3, 0x59394b, 'S');
 buildDetailedHouse(  9.2, -18.0, 2.8, 2.8, 2.2, 0x8caa78, 0x45593b, 'S');
 
+// --- 2B. ГОРОДСКОЙ СКВЕР С ФОНТАНОМ (квартал -20..-7, -56..-29) ---
+{
+  const px = -14.5, pz = -41;
+  pavement(px, pz, 13, 14);
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.65, 20), mat(0x8b8680, 0.85));
+  basin.position.set(px, 0.35, pz);
+  basin.castShadow = true;
+  basin.receiveShadow = true;
+  scene.add(basin);
+  addCollider(px, 0.35, pz, 6.2, 0.7, 6.2);
+
+  const fWater = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.85, 0.1, 20), emissiveMat(0x38c9eb, 0x1685a8, 0.45));
+  fWater.position.set(px, 0.66, pz);
+  scene.add(fWater);
+
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 2.3, 12), mat(0x9e9890, 0.8));
+  spire.position.set(px, 1.4, pz);
+  scene.add(spire);
+
+  for (const [bx, bz, ry] of [[px - 4.5, pz, Math.PI / 2], [px + 4.5, pz, -Math.PI / 2], [px, pz - 4.8, 0], [px, pz + 4.8, Math.PI]]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.48, 0.65), mat(0x6e472b, 0.85));
+    bench.position.set(bx, 0.34, bz);
+    bench.rotation.y = ry;
+    bench.castShadow = true;
+    scene.add(bench);
+    addCollider(bx, 0.34, bz, ry ? 0.7 : 1.9, 0.55, ry ? 1.9 : 0.7);
+  }
+}
+
+// --- 2C. ЗАПАДНОЕ ПОБЕРЕЖЬЕ: НАБЕРЕЖНАЯ, ПЛЯЖ И ПИРС ---
+// Набережная стена вдоль пляжа с проходами к пирсу
+for (const [z1, z2] of [[-144, -5], [5, 144]]) {
+  const len = z2 - z1;
+  const mid = (z1 + z2) / 2;
+  box(-53.8, 0.38, mid, 0.55, 0.76, len, 0xb8b2a6);
+}
+pavement(-52.5, 0, 2.2, 288);
+
+// Деревянный пирс, уходящий далеко в океан (x от -54 до -112, z = 0)
+const pierMat = mat(0x7c5333, 0.88);
+const pierPostMat = mat(0x4a311e, 0.9);
+const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(58, 0.24, 6.2), pierMat);
+pierDeck.position.set(-83, 0.46, 0);
+pierDeck.castShadow = true;
+pierDeck.receiveShadow = true;
+scene.add(pierDeck);
+
+// Сваи и перила пирса
+for (let px = -56; px >= -111; px -= 5.5) {
+  for (const pz of [-2.85, 2.85]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.4, 8), pierPostMat);
+    post.position.set(px, 0.2, pz);
+    post.castShadow = true;
+    scene.add(post);
+  }
+}
+// Коллайдеры боковых перил пирса, чтобы не упасть в воду сбоку, а в торце пирса — обзорная площадка
+addCollider(-83, 0.95, -3.05, 58, 1.3, 0.35);
+addCollider(-83, 0.95,  3.05, 58, 1.3, 0.35);
+addCollider(-112.1, 0.95, 0, 0.4, 1.3, 6.4);
+for (const pz of [-2.95, 2.95]) {
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(58, 0.12, 0.14), pierMat);
+  rail.position.set(-83, 1.28, pz);
+  scene.add(rail);
+}
+const endRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 6.0), pierMat);
+endRail.position.set(-111.9, 1.28, 0);
+scene.add(endRail);
+
+// Смотровая беседка в конце пирса
+for (const [gx, gz] of [[-105, -2.5], [-105, 2.5], [-110.5, -2.5], [-110.5, 2.5]]) {
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.7, 8), mat(0xf4f1ea, 0.7));
+  col.position.set(gx, 1.9, gz);
+  scene.add(col);
+}
+const gazeboRoof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 1.6, 4), mat(0xc84b31, 0.8));
+gazeboRoof.position.set(-107.75, 3.9, 0);
+gazeboRoof.rotation.y = Math.PI / 4;
+gazeboRoof.castShadow = true;
+scene.add(gazeboRoof);
+
+// Пальмы, шезлонги, зонтики и спасательная будка на пляже
+for (const z of [-125, -102, -78, -54, -30, -10, 12, 34, 58, 82, 106, 128]) {
+  addPalmTree(-55.8 + (Math.sin(z) * 1.5), z, 0.12);
+}
+for (const [uz, col] of [[-38, 0xe74c3c], [-22, 0x3498db], [18, 0xf1c40f], [42, 0x2ecc71], [66, 0xe67e22]]) {
+  const lounger = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 0.7), mat(0xf5f3ee, 0.8));
+  lounger.position.set(-61.5, 0.14, uz);
+  lounger.castShadow = true;
+  scene.add(lounger);
+  addCollider(-61.5, 0.25, uz, 1.7, 0.5, 0.7);
+
+  const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), mat(0xdddddd, 0.6));
+  uPole.position.set(-61.5, 1.1, uz + 0.65);
+  scene.add(uPole);
+  const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.35, 0.55, 10), mat(col, 0.75));
+  umbrella.position.set(-61.5, 2.15, uz + 0.65);
+  umbrella.castShadow = true;
+  scene.add(umbrella);
+}
+// Спасательная будка на сваях
+box(-60.5, 1.65, -12, 2.6, 2.1, 2.6, 0x3498db);
+box(-60.5, 2.9,  -12, 3.0, 0.25, 3.0, 0xffffff, false);
+for (const [sx, sz] of [[-61.6, -13.1], [-59.4, -13.1], [-61.6, -10.9], [-59.4, -10.9]]) {
+  box(sx, 0.35, sz, 0.18, 0.7, 0.18, 0x5c3d2e, false);
+}
+
+// --- 2D. СЕВЕРНЫЙ ДАУНТАУН: НЕБОСКРЁБЫ И ДЕЛОВОЙ ЦЕНТР (z < -60) ---
+const skyscrapers = [
+  [-37.5, -97.5, 16, 16, 36, '#394654', '#222b36', '#9be7ff', '#1c2b38', true],
+  [-12.5, -97.5, 16, 16, 48, '#2d3742', '#1b222b', '#ffd88a', '#18222e', true],
+  [ 12.5, -97.5, 16, 16, 42, '#434c59', '#272e38', '#8ce3ff', '#202936', true],
+  [ 37.5, -97.5, 16, 16, 32, '#4f4946', '#2e2a28', '#ffe39c', '#262321', false],
+  [-37.5, -135,  16, 16, 28, '#3b4854', '#222b33', '#9ce8ff', '#1c2730', false],
+  [-12.5, -135,  17, 16, 54, '#25313d', '#141c24', '#85e3ff', '#131d26', true], // Самая высокая башня
+  [ 12.5, -135,  17, 16, 44, '#363d47', '#1f242b', '#ffd584', '#1b2026', true],
+  [ 37.5, -135,  16, 16, 34, '#474f59', '#282e36', '#9ee6ff', '#1f252e', false]
+];
+
+for (const [x, z, w, d, h, hexBase, hexTrim, litHex, darkHex, hasSpire] of skyscrapers) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  scene.add(g);
+
+  // Стилобат
+  const lobby = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, 3.6, d + 1.4), mat(0x232830, 0.7));
+  lobby.position.y = 1.8;
+  lobby.castShadow = true;
+  lobby.receiveShadow = true;
+  g.add(lobby);
+
+  const tex = makeFacadeTexture(hexBase, hexTrim, litHex, darkHex, 5, 8);
+  const towerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.45 });
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
+  tower.position.y = 3.6 + h / 2;
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  g.add(tower);
+  addCollider(x, (3.6 + h) / 2, z, w + 1.4, 3.6 + h, d + 1.4);
+
+  // Парапет крыши и техэтаж
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.7, d + 0.6), mat(0x1b2026, 0.6));
+  crown.position.y = 3.6 + h + 0.35;
+  g.add(crown);
+
+  if (hasSpire) {
+    const core = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 3.2, d * 0.42), mat(0x2a313b, 0.6));
+    core.position.y = 3.6 + h + 2.0;
+    g.add(core);
+
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.28, 9.5, 8), mat(0xcfd6de, 0.3, 0.8));
+    spire.position.y = 3.6 + h + 8.0;
+    g.add(spire);
+
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), emissiveMat(0xff3b30, 0xff2a1f, 2.2));
+    beacon.position.y = 3.6 + h + 12.8;
+    g.add(beacon);
+  }
+}
+
+// --- 2E. ВОСТОЧНЫЙ ПРИГОРОД: ЭЛИТНЫЕ ВИЛЛЫ И БАССЕЙНЫ (x > 58) ---
+function buildVilla(x, z, wallColor, roofColor) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  scene.add(g);
+
+  // Участок с газоном и невысоким забором
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 15), mat(0x589c4c, 0.92));
+  lawn.position.y = 0.03;
+  lawn.receiveShadow = true;
+  g.add(lawn);
+
+  // Первый и второй этаж виллы
+  box(x - 2.2, 1.8, z - 1.5, 7.6, 3.4, 6.8, wallColor);
+  box(x - 2.2, 3.65, z - 1.5, 8.2, 0.25, 7.4, roofColor, false);
+  box(x - 3.0, 4.9, z - 1.8, 5.2, 2.4, 4.8, 0xf5f2eb);
+  box(x - 3.0, 6.2, z - 1.8, 5.8, 0.25, 5.4, roofColor, false);
+
+  // Бассейн во дворе виллы
+  const poolRim = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.22, 6.4), mat(0xe8e4dc, 0.7));
+  poolRim.position.set(x + 4.3, 0.11, z + 1.2);
+  poolRim.receiveShadow = true;
+  scene.add(poolRim);
+  const poolWater = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.24, 5.7), emissiveMat(0x38d9f5, 0x169ec2, 0.45));
+  poolWater.position.set(x + 4.3, 0.12, z + 1.2);
+  scene.add(poolWater);
+
+  addTree(x + 5.8, z - 4.8, 0.95);
+  addTree(x - 6.2, z + 4.8, 0.9);
+}
+
+const villas = [
+  [ 72, -50, 0xf2ece1, 0x8c4a38],
+  [ 72, -13, 0xebd9be, 0x4b5d6e],
+  [ 72,  13, 0xf5efe6, 0x7d493a],
+  [ 72,  50, 0xe6dec8, 0x3f5e4d],
+  [115, -50, 0xf4efe4, 0x6b4438],
+  [115, -13, 0xe8d8c3, 0x3b4d63],
+  [115,  13, 0xf2ece1, 0x824c3b],
+  [115,  50, 0xe3dac8, 0x44594a],
+  [ 72, -95, 0xf0e9dc, 0x6e473b],
+  [115,  95, 0xede4d3, 0x455a6b]
+];
+for (const [vx, vz, wc, rc] of villas) buildVilla(vx, vz, wc, rc);
+
+// --- 2F. ЮЖНАЯ ПРОМЗОНА И ГРУЗОВЫЕ ДОКИ (z > 60) ---
+// Бетонная площадка доков
+const dockConcrete = new THREE.Mesh(new THREE.BoxGeometry(112, 0.06, 86), mat(0x6d7278, 0.92));
+dockConcrete.position.set(0, 0.03, 105);
+dockConcrete.receiveShadow = true;
+scene.add(dockConcrete);
+
+// Складские ангары
+function buildWarehouse(x, z, w, d, h, color) {
+  box(x, h / 2, z, w, h, d, color);
+  box(x, h + 0.25, z, w + 0.5, 0.5, d + 0.5, 0x2f353d, false);
+  // Ворота склада
+  box(x, 1.9, z - d / 2 - 0.05, Math.min(4.4, w * 0.45), 3.6, 0.12, 0x23272e, false);
+}
+buildWarehouse(-37.5,  96, 15, 18, 6.2, 0x4b5c6b);
+buildWarehouse( 37.5,  96, 15, 18, 6.2, 0x5c5349);
+buildWarehouse(-37.5, 136, 16, 14, 5.8, 0x4a5952);
+buildWarehouse( 37.5, 136, 16, 14, 5.8, 0x5a4c4c);
+
+// Штабеля морских контейнеров
+const containerColors = [0xb83b2b, 0x285f8a, 0x2e7d4f, 0xc97b28, 0x4b4f58];
+const containerSpots = [
+  [-15, 92, 0], [-15, 96, 0], [-15, 100, 0],
+  [ 15, 92, 0], [ 15, 96, 0], [ 15, 100, 0],
+  [-14, 133, Math.PI / 2], [-10, 133, Math.PI / 2],
+  [ 10, 133, Math.PI / 2], [ 14, 133, Math.PI / 2]
+];
+containerSpots.forEach(([cx, cz, rot], idx) => {
+  const c1 = containerColors[idx % containerColors.length];
+  const w = rot ? 2.6 : 6.4, d = rot ? 6.4 : 2.6;
+  box(cx, 1.35, cz, w, 2.6, d, c1);
+  if (idx % 2 === 0) {
+    const c2 = containerColors[(idx + 2) % containerColors.length];
+    box(cx, 3.95, cz, w, 2.6, d, c2);
+  }
+});
+
+// Топливные резервуары и портовый козловой кран
+for (const [tx, tz] of [[-16, 109], [-10, 109]]) {
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 5.4, 16), mat(0xd8dde3, 0.45, 0.5));
+  tank.position.set(tx, 2.7, tz);
+  tank.castShadow = true;
+  scene.add(tank);
+  addCollider(tx, 2.7, tz, 4.6, 5.4, 4.6);
+}
+// Портовый кран
+box(11, 6.5, 111, 0.7, 13, 0.7, 0xe09f24);
+box(19, 6.5, 111, 0.7, 13, 0.7, 0xe09f24);
+box(15, 13.2, 111, 11.5, 0.8, 1.4, 0xf2b632, false);
+box(15, 12.3, 111, 1.6, 0.9, 1.6, 0xc0392b, false);
+
+// =========================================================
+// ПЕРИФЕРИЙНАЯ ЗАСТРОЙКА ПО СТАРЫМ И НОВЫМ КВАРТАЛАМ
+// =========================================================
+const buildingConfigs = [
+  [-38.5, -38.5, 12.4, 12.4, 7.2, 0x81766d, '#81766d', '#4f4640', 'S'],
+  [ 13.5, -38.5, 11.4, 12.2, 8.4, 0x777d86, '#777d86', '#464b52', 'S'],
+  [ 38.5, -38.5, 12.4, 12.4, 6.8, 0x9b8067, '#9b8067', '#5c4b3b', 'S'],
+  [-38.5, -13.5, 12.2, 11.4, 6.4, 0x777b83, '#777b83', '#45484f', 'E'],
+  [ 38.5, -13.5, 12.2, 11.4, 8.4, 0x8c7068, '#8c7068', '#52403b', 'W'],
+  [ 38.5,  13.5, 12.2, 11.4, 7.4, 0x7f858d, '#7f858d', '#494e54', 'W'],
+  [-38.5,  38.5, 12.4, 12.4, 7.2, 0x8b8178, '#8b8178', '#524b45', 'N'],
+  [-13.5,  38.5, 11.4, 12.2, 6.4, 0x9a806d, '#9a806d', '#5c4b3f', 'N'],
+  [ 13.5,  38.5, 11.4, 12.2, 6.8, 0x82766c, '#82766c', '#4d453f', 'N'],
+  [ 38.5,  38.5, 12.4, 12.4, 8.4, 0x747c82, '#747c82', '#42474b', 'N'],
+  // Дополнительные кварталы между центром и деловым районом / доками
+  [-38.5, -62.5, 12.0, 10.0, 9.5, 0x6f7782, '#6f7782', '#3e444d', 'S'],
+  [-13.5, -62.5, 12.0, 10.0, 11.0, 0x7b746d, '#7b746d', '#4a4540', 'S'],
+  [ 13.5, -62.5, 12.0, 10.0, 10.5, 0x6b7680, '#6b7680', '#3d454d', 'S'],
+  [ 38.5, -62.5, 12.0, 10.0, 9.0, 0x857569, '#857569', '#4f443c', 'S'],
+  [-38.5,  62.5, 12.0, 10.0, 7.5, 0x7a7670, '#7a7670', '#474440', 'N'],
+  [-13.5,  62.5, 12.0, 10.0, 8.0, 0x8a796b, '#8a796b', '#52463d', 'N'],
+  [ 13.5,  62.5, 12.0, 10.0, 7.8, 0x727880, '#727880', '#41464d', 'N'],
+  [ 38.5,  62.5, 12.0, 10.0, 8.2, 0x82726a, '#82726a', '#4d423c', 'N']
+];
+
+for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
+  const bGroup = new THREE.Group();
+  bGroup.position.set(x, 0, z);
+  scene.add(bGroup);
+
+  const facadeTex = makeFacadeTexture(hexBase, hexTrim, '#ffe8a3', '#293442', 4, 3);
+  const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.78 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), mat(0x3c3836, 0.9));
+  base.position.y = 0.225;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  bGroup.add(base);
+
+  const mainMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
+  mainMesh.position.y = 0.45 + h / 2;
+  mainMesh.castShadow = true;
+  mainMesh.receiveShadow = true;
+  bGroup.add(mainMesh);
+  addCollider(x, 0.45 + h / 2, z, w, h + 0.45, d);
+
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.26, d + 0.55), mat(0x47413e, 0.82));
+  cornice.position.y = 0.45 + h + 0.13;
+  cornice.castShadow = true;
+  bGroup.add(cornice);
+
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, d + 0.25), mat(0x56504c, 0.85));
+  parapet.position.y = 0.45 + h + 0.45;
+  parapet.castShadow = true;
+  bGroup.add(parapet);
+
+  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 1.1, d * 0.34), mat(0x635d58, 0.85));
+  penthouse.position.set(-w * 0.16, 0.45 + h + 0.95, -d * 0.14);
+  penthouse.castShadow = true;
+  bGroup.add(penthouse);
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 1.15), mat(0x2d323b, 0.6));
+  if (face === 'S') canopy.position.set(0, 2.35, d / 2 + 0.55);
+  if (face === 'N') canopy.position.set(0, 2.35, -d / 2 - 0.55);
+  if (face === 'E') { canopy.rotation.y = Math.PI / 2; canopy.position.set(w / 2 + 0.55, 2.35, 0); }
+  if (face === 'W') { canopy.rotation.y = Math.PI / 2; canopy.position.set(-w / 2 - 0.55, 2.35, 0); }
+  canopy.castShadow = true;
+  bGroup.add(canopy);
+}
+
+// Деревья и уличные фонари по районам
 for (const [x, z] of [
-  [-16.5, -8.8], [16.5, -8.8],
-  [-16.5,  8.8], [16.5,  8.8],
-  [ -9.0, 17.5], [ 9.0, 17.5],
-  [ -9.0, -9.2], [17.8, -17.8]
-]) {
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.55, 8), mat(0x795335, 0.92));
-  trunk.position.set(x, 0.775, z);
-  trunk.castShadow = true;
-  scene.add(trunk);
-  addCollider(x, 0.775, z, 0.5, 1.55, 0.5);
+  [-16.5, -8.8], [16.5, -8.8], [-16.5, 8.8], [16.5, 8.8],
+  [-9.0, 17.5], [9.0, 17.5], [-9.0, -9.2], [17.8, -17.8],
+  [-19.5, -35.0], [-19.5, -47.0], [-9.5, -35.0], [-9.5, -47.0],
+  [56.0, -35.0], [56.0, 35.0], [88.0, -35.0], [88.0, 35.0]
+]) addTree(x, z);
 
-  const crownMain = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 1), mat(0x347d48, 0.88));
-  crownMain.position.set(x, 2.05, z);
-  crownMain.castShadow = true;
-  scene.add(crownMain);
-
-  const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 1), mat(0x439456, 0.88));
-  crownTop.position.set(x + 0.2, 2.65, z - 0.15);
-  crownTop.castShadow = true;
-  scene.add(crownTop);
+for (const z of [-105, -60, -15, 15, 60, 105]) {
+  addStreetLamp(-6.4, z, Math.PI / 2);
+  addStreetLamp(6.4, z, -Math.PI / 2);
+  addStreetLamp(-45.2, z, Math.PI / 2);
 }
 
 // =========================================================
@@ -406,10 +902,8 @@ function buildCJModel() {
   const neckSkinB = addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.12, 0.03), cjSkin, 0, 0.7,   0.155);
   const singletCutouts = [neckSkinL, neckSkinR, neckSkinF, neckSkinB];
 
-  // Уникальные 3D-фасоны верха
   const shirtExtras = { hoodie: [], jacket: [], varsity: [] };
 
-  // Худи с капюшоном, карманом-кенгуру и шнурками
   const hoodBack = addMesh(upperBody, new THREE.BoxGeometry(0.42, 0.28, 0.22), cjSinglet, 0, 0.71, 0.2);
   const hoodCollar = addMesh(upperBody, new THREE.BoxGeometry(0.46, 0.11, 0.37), cjSinglet, 0, 0.76, 0.02);
   const kangarooPocket = addMesh(upperBody, new THREE.BoxGeometry(0.38, 0.21, 0.05), mat(0x1f2229, 0.9), 0, 0.24, -0.17);
@@ -417,7 +911,6 @@ function buildCJModel() {
   const drawStringR = addMesh(upperBody, new THREE.BoxGeometry(0.025, 0.18, 0.025), mat(0xf4f4f0, 0.8),  0.07, 0.61, -0.175);
   shirtExtras.hoodie.push(hoodBack, hoodCollar, kangarooPocket, drawStringL, drawStringR);
 
-  // Косуха: лацканы, белая футболка внутри, молния и ремень снизу
   const innerTee = addMesh(upperBody, new THREE.BoxGeometry(0.22, 0.56, 0.04), mat(0xf2f2ee, 0.85), 0, 0.45, -0.152);
   const lapelL = addMesh(upperBody, new THREE.BoxGeometry(0.13, 0.26, 0.05), mat(0x141518, 0.45, 0.25), -0.14, 0.61, -0.165);
   lapelL.rotation.z = -0.22;
@@ -427,7 +920,6 @@ function buildCJModel() {
   const jacketHem = addMesh(upperBody, new THREE.BoxGeometry(0.65, 0.09, 0.35), mat(0x141518, 0.5, 0.2), 0, 0.11, 0);
   shirtExtras.jacket.push(innerTee, lapelL, lapelR, zipLine, jacketHem);
 
-  // Университетский бомбер: контрастные резинки и кнопки
   const bomberCollar = addMesh(upperBody, new THREE.BoxGeometry(0.44, 0.09, 0.36), mat(0xf4f4f0, 0.85), 0, 0.76, 0);
   const bomberHem = addMesh(upperBody, new THREE.BoxGeometry(0.64, 0.08, 0.34), mat(0xf4f4f0, 0.85), 0, 0.11, 0);
   const snapButtons = addMesh(upperBody, new THREE.BoxGeometry(0.04, 0.58, 0.04), mat(0xf4f4f0, 0.7), 0, 0.43, -0.163);
@@ -454,10 +946,8 @@ function buildCJModel() {
   addMesh(head, new THREE.BoxGeometry(0.05, 0.08, 0.05), cjSkin, 0, -0.02, -0.215);
   addMesh(head, new THREE.BoxGeometry(0.12, 0.025, 0.02), cjHair, 0, -0.09, -0.205);
 
-  // Аксессуары: цепь, очки, кепка, бандана, рюкзак
   const accGroup = {};
 
-  // 1. Золотая цепь с кулоном
   const chainG = new THREE.Group();
   const goldMat = mat(0xf5c542, 0.25, 0.88);
   addMesh(chainG, new THREE.BoxGeometry(0.28, 0.035, 0.35), goldMat, 0, 0.74, 0);
@@ -468,7 +958,6 @@ function buildCJModel() {
   upperBody.add(chainG);
   accGroup.chain = chainG;
 
-  // 2. Тёмные солнцезащитные очки
   const glassesG = new THREE.Group();
   const frameMat = mat(0x111216, 0.3, 0.6);
   const lensMat = mat(0x090b10, 0.15, 0.85);
@@ -480,7 +969,6 @@ function buildCJModel() {
   head.add(glassesG);
   accGroup.glasses = glassesG;
 
-  // 3. Зелёная кепка Grove Street
   const capG = new THREE.Group();
   const capGreen = mat(0x1f6e3d, 0.82);
   addMesh(capG, new THREE.BoxGeometry(0.41, 0.14, 0.42), capGreen, 0, 0.21, 0.01);
@@ -489,7 +977,6 @@ function buildCJModel() {
   head.add(capG);
   accGroup.cap = capG;
 
-  // 4. Бандана на лицо
   const bandanaG = new THREE.Group();
   const bandMat = mat(0x1f6e3d, 0.88);
   addMesh(bandanaG, new THREE.BoxGeometry(0.4, 0.16, 0.42), bandMat, 0, -0.11, -0.005);
@@ -497,7 +984,6 @@ function buildCJModel() {
   head.add(bandanaG);
   accGroup.bandana = bandanaG;
 
-  // 5. Городской рюкзак
   const bagG = new THREE.Group();
   addMesh(bagG, new THREE.BoxGeometry(0.44, 0.52, 0.2), mat(0x232730, 0.85), 0, 0.43, 0.24);
   addMesh(bagG, new THREE.BoxGeometry(0.36, 0.22, 0.06), mat(0x363c4a, 0.85), 0, 0.31, 0.35);
@@ -897,7 +1383,7 @@ function openDialogue() {
       lineEl.textContent = 'Отличная работа! Ты проверил обе точки. Спасибо, район теперь под контролем.';
       nextBtn.textContent = 'Завершить миссию';
     } else if (missionStage === 4) {
-      lineEl.textContent = 'Первая работа сделана. Загляни в новый лаунж-клуб на западе района — там управляющему нужна помощь.';
+      lineEl.textContent = 'Первая работа сделана. Загляни в лаунж-клуб на западе района — там управляющему нужна помощь. А потом можешь съездить на пирс, в небоскрёбы на север или в доки на юг!';
       nextBtn.textContent = 'Понятно';
     } else {
       lineEl.textContent = 'Ты ещё не закончил поручение. Сначала выполни отмеченную цель.';
@@ -909,6 +1395,9 @@ function openDialogue() {
       lineEl.textContent = 'Добро пожаловать в PULSE LOUNGE. Проверь DJ-пульт и свет на сцене внутри и возвращайся ко мне. Поможешь?';
       nextBtn.textContent = 'Да, берусь';
       declineBtn.style.display = 'inline-block';
+    } else if (missionStage === 5) {
+      lineEl.textContent = 'Бирюзовый маркер прямо у DJ-пульта внутри клуба. Проверь его и возвращайся.';
+      nextBtn.textContent = 'Понятно';
     } else if (missionStage === 6) {
       lineEl.textContent = 'Отлично, звук и свет в порядке. Завершаем расчёт.';
       nextBtn.textContent = 'Завершить миссию';
@@ -1104,77 +1593,7 @@ for (const [x, z, color, emiss] of [
 }
 
 // =========================================================
-// 7. ПЕРИФЕРИЙНАЯ ЗАСТРОЙКА ПО КВАРТАЛАМ
-// =========================================================
-const buildingConfigs = [
-  [-39.0, -39.0, 12.4, 12.4, 7.2, 0x81766d, '#81766d', '#4f4640', 'S'],
-  [-13.5, -39.5, 11.4, 12.2, 6.4, 0x9a7660, '#9a7660', '#5c4537', 'S'],
-  [ 13.5, -39.5, 11.4, 12.2, 8.4, 0x777d86, '#777d86', '#464b52', 'S'],
-  [ 39.0, -39.0, 12.4, 12.4, 6.8, 0x9b8067, '#9b8067', '#5c4b3b', 'S'],
-
-  [-39.5, -13.5, 12.2, 11.4, 6.4, 0x777b83, '#777b83', '#45484f', 'E'],
-  [ 39.5, -13.5, 12.2, 11.4, 8.4, 0x8c7068, '#8c7068', '#52403b', 'W'],
-  [ 39.5,  13.5, 12.2, 11.4, 7.4, 0x7f858d, '#7f858d', '#494e54', 'W'],
-
-  [-39.0,  39.0, 12.4, 12.4, 7.2, 0x8b8178, '#8b8178', '#524b45', 'N'],
-  [-13.5,  39.5, 11.4, 12.2, 6.4, 0x9a806d, '#9a806d', '#5c4b3f', 'N'],
-  [ 13.5,  39.5, 11.4, 12.2, 6.8, 0x82766c, '#82766c', '#4d453f', 'N'],
-  [ 39.0,  39.0, 12.4, 12.4, 8.4, 0x747c82, '#747c82', '#42474b', 'N']
-];
-
-for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
-  const bGroup = new THREE.Group();
-  bGroup.position.set(x, 0, z);
-  scene.add(bGroup);
-
-  const facadeTex = makeFacadeTexture(hexBase, hexTrim, '#ffe8a3', '#293442', 4, 3);
-  const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.78 });
-
-  const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), mat(0x3c3836, 0.9));
-  base.position.y = 0.225;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  bGroup.add(base);
-
-  const mainMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
-  mainMesh.position.y = 0.45 + h / 2;
-  mainMesh.castShadow = true;
-  mainMesh.receiveShadow = true;
-  bGroup.add(mainMesh);
-  addCollider(x, 0.45 + h / 2, z, w, h + 0.45, d);
-
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.26, d + 0.55), mat(0x47413e, 0.82));
-  cornice.position.y = 0.45 + h + 0.13;
-  cornice.castShadow = true;
-  bGroup.add(cornice);
-
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, d + 0.25), mat(0x56504c, 0.85));
-  parapet.position.y = 0.45 + h + 0.45;
-  parapet.castShadow = true;
-  bGroup.add(parapet);
-
-  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 1.1, d * 0.34), mat(0x635d58, 0.85));
-  penthouse.position.set(-w * 0.16, 0.45 + h + 0.95, -d * 0.14);
-  penthouse.castShadow = true;
-  bGroup.add(penthouse);
-
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 1.15), mat(0x2d323b, 0.6));
-  if (face === 'S') canopy.position.set(0, 2.35, d / 2 + 0.55);
-  if (face === 'N') canopy.position.set(0, 2.35, -d / 2 - 0.55);
-  if (face === 'E') {
-    canopy.rotation.y = Math.PI / 2;
-    canopy.position.set(w / 2 + 0.55, 2.35, 0);
-  }
-  if (face === 'W') {
-    canopy.rotation.y = Math.PI / 2;
-    canopy.position.set(-w / 2 - 0.55, 2.35, 0);
-  }
-  canopy.castShadow = true;
-  bGroup.add(canopy);
-}
-
-// =========================================================
-// 8. ИИ ПЕШЕХОДОВ, НЕВИДИМОЕ ХП, РЕАКЦИИ, RAGDOLL И ОПТИМИЗАЦИЯ
+// 8. ИИ ПЕШЕХОДОВ ПО ВСЕЙ КАРТЕ (48 НПС, СЕТКА УЗЛОВ ПО ВСЕМ РАЙОНАМ)
 // =========================================================
 const pedNodes = [];
 function addPedNode(x, z, type = 'corner', tag = '') {
@@ -1183,13 +1602,16 @@ function addPedNode(x, z, type = 'corner', tag = '') {
   return id;
 }
 
-const walkX = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
-const walkZ = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
-const gridNodeIds = Array.from({ length: 8 }, () => Array(8).fill(-1));
+const walkX = [-55.0, -45.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 45.5, 54.5, 90.5, 99.5, 131.0, 139.0];
+const walkZ = [-124.5, -115.5, -79.5, -70.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 70.5, 79.5, 115.5, 124.5, 141.0, -141.0];
+const gridNodeIds = Array.from({ length: walkX.length }, () => Array(walkZ.length).fill(-1));
 
-for (let ix = 0; ix < 8; ix++) {
-  for (let iz = 0; iz < 8; iz++) {
-    gridNodeIds[ix][iz] = addPedNode(walkX[ix], walkZ[iz], 'corner');
+for (let ix = 0; ix < walkX.length; ix++) {
+  for (let iz = 0; iz < walkZ.length; iz++) {
+    const x = walkX[ix], z = walkZ[iz];
+    // Ограничиваем сетку восточного пригорода его границами
+    if (x > 60 && (z < -118 || z > 118)) continue;
+    gridNodeIds[ix][iz] = addPedNode(x, z, 'corner');
   }
 }
 
@@ -1199,28 +1621,57 @@ function connectNodes(a, b) {
   if (!pedNodes[b].neighbors.includes(a)) pedNodes[b].neighbors.push(a);
 }
 
-for (let ix = 0; ix < 8; ix++) {
-  for (let iz = 0; iz < 8; iz++) {
-    if (ix + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix + 1][iz]);
-    if (iz + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix][iz + 1]);
+for (let ix = 0; ix < walkX.length; ix++) {
+  for (let iz = 0; iz < walkZ.length; iz++) {
+    if (ix + 1 < walkX.length) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix + 1][iz]);
+    if (iz + 1 < walkZ.length) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix][iz + 1]);
   }
 }
 
+function findNearestGridNode(x, z) {
+  let best = 0, bd = Infinity;
+  for (const n of pedNodes) {
+    if (n.type !== 'corner') continue;
+    const d = Math.hypot(n.x - x, n.z - z);
+    if (d < bd) { bd = d; best = n.id; }
+  }
+  return best;
+}
+
+// Цепочка узлов вдоль деревянного пирса (прогулки к океану)
+const pierEntranceId = addPedNode(-55.0, 0, 'door', 'pier');
+connectNodes(pierEntranceId, findNearestGridNode(-55.0, -5.6));
+connectNodes(pierEntranceId, findNearestGridNode(-55.0,  5.6));
+const pierMidId = addPedNode(-82.0, 0, 'pier', 'pier');
+const pierEndId = addPedNode(-107.0, 0, 'door', 'pier_end');
+connectNodes(pierEntranceId, pierMidId);
+connectNodes(pierMidId, pierEndId);
+
+// Точки интереса во всех районах (клубы, сквер, пляж, небоскрёбы, виллы, доки)
 const doorSpots = [
-  { x: -13.5, z: -13.2, nearIx: 2, nearIz: 3, tag: 'house' },
-  { x:  13.5, z: -11.8, nearIx: 5, nearIz: 3, tag: 'house' },
-  { x: -11.2, z:  14.0, nearIx: 3, nearIz: 4, tag: 'house' },
-  { x:  13.5, z:  17.2, nearIx: 5, nearIz: 4, tag: 'house' },
-  { x:  -13.5, z: -32.2, nearIx: 2, nearIz: 1, tag: 'building' },
-  { x:   13.5, z: -32.2, nearIx: 5, nearIz: 1, tag: 'building' },
-  { x:  -13.5, z:  32.2, nearIx: 2, nearIz: 6, tag: 'building' },
-  { x:   13.5, z:  32.2, nearIx: 5, nearIz: 6, tag: 'building' },
-  { x:  -29.8, z:  13.5, nearIx: 1, nearIz: 4, tag: 'club_entrance' }
+  { x: -13.5, z: -13.2, tag: 'house' },
+  { x:  13.5, z: -11.8, tag: 'house' },
+  { x: -11.2, z:  14.0, tag: 'house' },
+  { x:  13.5, z:  17.2, tag: 'house' },
+  { x: -29.8, z:  13.5, tag: 'club_entrance' },
+  { x: -14.5, z: -34.0, tag: 'park' },
+  { x: -60.5, z: -22.0, tag: 'beach' },
+  { x: -60.5, z:  28.0, tag: 'beach' },
+  { x: -12.5, z: -87.0, tag: 'downtown' },
+  { x:  12.5, z: -87.0, tag: 'downtown' },
+  { x: -12.5, z: -125.0, tag: 'downtown' },
+  { x:  72.0, z: -38.0, tag: 'suburb' },
+  { x:  72.0, z:  38.0, tag: 'suburb' },
+  { x: 115.0, z: -38.0, tag: 'suburb' },
+  { x: 115.0, z:  38.0, tag: 'suburb' },
+  { x: -24.0, z:  96.0, tag: 'docks' },
+  { x:  24.0, z:  96.0, tag: 'docks' },
+  { x:   0.0, z: 124.5, tag: 'docks' }
 ];
 
 for (const ds of doorSpots) {
   const nId = addPedNode(ds.x, ds.z, 'door', ds.tag);
-  connectNodes(nId, gridNodeIds[ds.nearIx][ds.nearIz]);
+  connectNodes(nId, findNearestGridNode(ds.x, ds.z));
 }
 
 const pedPresets = [
@@ -1233,8 +1684,8 @@ const pedPresets = [
 ];
 
 const pedestrians = [];
-const PED_COUNT = 14;
-const PED_DESPAWN_DIST = 44;
+const PED_COUNT = 48; // Увеличено с 14 до 48 для оживлённого города
+const PED_DESPAWN_DIST = 68;
 
 function makeReactionSprite() {
   const canvas = document.createElement('canvas');
@@ -1271,17 +1722,17 @@ function setReactionText(ped, text) {
   ped.reactionTimer = 1.65;
 }
 
-function isPointHiddenFromPlayer(x, z, playerPos, playerYaw, minDistance = 24) {
+function isPointHiddenFromPlayer(x, z, playerPos, playerYaw, minDistance = 26) {
   const dx = x - playerPos.x;
   const dz = z - playerPos.z;
   const dist = Math.hypot(dx, dz);
   if (dist < minDistance) return false;
-  if (dist > 36) return true;
+  if (dist > 64) return false; // Спавним в радиусе 26..64 м вокруг игрока, чтобы районы всегда были живыми
 
   const forwardX = -Math.sin(playerYaw);
   const forwardZ = -Math.cos(playerYaw);
   const dot = (dx / dist) * forwardX + (dz / dist) * forwardZ;
-  return dot < 0.15;
+  return dot < 0.25;
 }
 
 function isSpotClearOfPeople(x, z, excludePed = null) {
@@ -1296,23 +1747,20 @@ function isSpotClearOfPeople(x, z, excludePed = null) {
 
 function pickHiddenSpawnNode(playerPos, playerYaw, excludePed = null) {
   const candidates = pedNodes.filter(n =>
-    isPointHiddenFromPlayer(n.x, n.z, playerPos, playerYaw, 23) &&
+    isPointHiddenFromPlayer(n.x, n.z, playerPos, playerYaw, 24) &&
     isSpotClearOfPeople(n.x, n.z, excludePed)
   );
   if (candidates.length > 0) {
     const doorCandidates = candidates.filter(n => n.type === 'door');
-    const pool = (doorCandidates.length > 0 && Math.random() < 0.45) ? doorCandidates : candidates;
+    const pool = (doorCandidates.length > 0 && Math.random() < 0.4) ? doorCandidates : candidates;
     return pool[Math.floor(Math.random() * pool.length)];
   }
-  let best = pedNodes[0], maxD = -1;
-  for (const n of pedNodes) {
+  const nearPool = pedNodes.filter(n => {
     const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
-    if (d > maxD && isSpotClearOfPeople(n.x, n.z, excludePed)) {
-      maxD = d;
-      best = n;
-    }
-  }
-  return best;
+    return d >= 22 && d <= 75 && isSpotClearOfPeople(n.x, n.z, excludePed);
+  });
+  if (nearPool.length > 0) return nearPool[Math.floor(Math.random() * nearPool.length)];
+  return pedNodes[Math.floor(Math.random() * pedNodes.length)];
 }
 
 function chooseNextNode(ped) {
@@ -1326,10 +1774,16 @@ function chooseNextNode(ped) {
     for (const id of pool) {
       const n = pedNodes[id];
       const d = Math.hypot(n.x - (-29.8), n.z - 13.5) + Math.random() * 8;
-      if (d < bestDist) {
-        bestDist = d;
-        bestId = id;
-      }
+      if (d < bestDist) { bestDist = d; bestId = id; }
+    }
+    return bestId;
+  }
+  if (ped.goalTag === 'pier') {
+    let bestId = pool[0], bestDist = Infinity;
+    for (const id of pool) {
+      const n = pedNodes[id];
+      const d = Math.hypot(n.x - (-107.0), n.z - 0) + Math.random() * 6;
+      if (d < bestDist) { bestDist = d; bestId = id; }
     }
     return bestId;
   }
@@ -1380,7 +1834,11 @@ function initPedestrians() {
     model.rig.add(reaction.sprite);
     scene.add(model.rig);
 
-    const spawnNode = pickHiddenSpawnNode(startPos, 0);
+    // Первая половина — рядом с игроком и стартовыми районами, вторая — распределена по всему большому городу
+    const spawnNode = i < 20
+      ? pickHiddenSpawnNode(startPos, 0)
+      : pedNodes[Math.floor(Math.random() * pedNodes.length)];
+
     const ped = {
       model,
       reaction,
@@ -1399,7 +1857,7 @@ function initPedestrians() {
       state: 'WALK',
       stateTimer: 8 + Math.random() * 14,
       reactionTimer: 0,
-      goalTag: i % 4 === 0 ? 'club' : 'stroll',
+      goalTag: i % 6 === 0 ? 'club' : (i % 7 === 0 ? 'pier' : 'stroll'),
       headYaw: 0,
       ragdoll: null
     };
@@ -1503,7 +1961,7 @@ document.querySelector('#punchBtn').addEventListener('click', (e) => {
 });
 
 // =========================================================
-// 10. УПРАВЛЕНИЕ, КАМЕРА И ОСНОВНОЙ ЦИКЛ
+// 10. УПРАВЛЕНИЕ, КАМЕРА И ИНДИКАТОР РАЙОНА
 // =========================================================
 const SPAWN_POS = new THREE.Vector3(0, 0, 8.5);
 const player = {
@@ -1511,13 +1969,33 @@ const player = {
   yaw: 0,
   pitch: 0,
   modelYaw: 0,
-  speed: 5.5,
+  speed: 5.8,
   thirdPerson: false,
   walkCycle: 0,
   hp: 100,
   maxHp: 100,
   dead: false
 };
+
+const zoneHudEl = document.querySelector('#zoneHud');
+let lastZoneName = '';
+function getDistrictName(x, z) {
+  if (x < -66 && Math.abs(z) < 4.5) return 'Западный пирс';
+  if (x < -51) return 'Пляж Веспуччи';
+  if (z < -58) return 'Северный Даунтаун';
+  if (z > 58) return 'Южные Доки и Промзона';
+  if (x > 56) return 'Восточный Пригород (Виллы)';
+  if (x > -22 && x < -6 && z > -56 && z < -28) return 'Городской Сквер';
+  if (x < -28 && z > 2 && z < 24) return 'Район PULSE LOUNGE';
+  return 'Старый Центр';
+}
+function updateZoneHud() {
+  const name = getDistrictName(player.pos.x, player.pos.z);
+  if (name !== lastZoneName) {
+    lastZoneName = name;
+    zoneHudEl.textContent = 'Район: ' + name;
+  }
+}
 
 const hpValueEl = document.querySelector('#hpValue');
 const hpBarEl = document.querySelector('#hpBar');
@@ -1679,8 +2157,14 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerup', e => { if (e.pointerId === lookPointer) lookPointer = null; });
 
 function collidesAt(x, z, radius = 0.34) {
+  // Береговая линия воды: нельзя зайти в глубокую воду с пляжа, но можно идти по пирсу (|z| < 2.65)
+  if (x < WATER_EDGE_X + radius && Math.abs(z) > 2.65) return true;
+  if (x < -111.4) return true;
+
   const bodyBottom = 0.12, bodyTop = 1.78;
-  for (const c of collisionBoxes) {
+  const candidates = queryColliders(x, z, radius);
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
     if (c.maxY < bodyBottom || c.minY > bodyTop) continue;
     if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
   }
@@ -1698,8 +2182,8 @@ function updateRagdoll(ped, dt) {
   if (!rd) return;
 
   ped.velY -= 16.5 * dt;
-  const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
-  const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+  const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -148.5, 148.5);
+  const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -148.5, 148.5);
   if (!collidesAt(nextX, ped.pos.z, 0.3)) ped.pos.x = nextX; else ped.velX *= -0.35;
   if (!collidesAt(ped.pos.x, nextZ, 0.3)) ped.pos.z = nextZ; else ped.velZ *= -0.35;
 
@@ -1724,7 +2208,8 @@ function updateRagdoll(ped, dt) {
   }
   ped.model.rig.rotation.y += rd.spinVel * dt * (rd.settled ? 0.1 : 0.8);
 
-  const groundLift = Math.abs(Math.sin(rd.fallAxis === 'x' ? ped.model.rig.rotation.x : ped.model.rig.rotation.z)) * 0.26;
+  const deckLift = (ped.pos.x < -65.5 && Math.abs(ped.pos.z) < 3.1) ? 0.58 : 0;
+  const groundLift = deckLift + Math.abs(Math.sin(rd.fallAxis === 'x' ? ped.model.rig.rotation.x : ped.model.rig.rotation.z)) * 0.26;
   ped.model.rig.position.set(ped.pos.x, ped.pos.y + groundLift, ped.pos.z);
 
   const damp = rd.settled ? 0.9 : 0.96;
@@ -1754,7 +2239,7 @@ function updatePedestrians(dt, elapsed) {
       if (ped.model.rig.visible) {
         ped.model.rig.visible = false;
       }
-      if (distToPlayer > 56 && isPointHiddenFromPlayer(ped.pos.x, ped.pos.z, player.pos, player.yaw, 25)) {
+      if (distToPlayer > 82) {
         respawnPedestrianHidden(ped, player.pos, player.yaw);
       }
       continue;
@@ -1787,8 +2272,8 @@ function updatePedestrians(dt, elapsed) {
     let dirZ = 0;
 
     if (ped.state === 'HURT') {
-      const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
-      const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+      const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -148.5, 148.5);
+      const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -148.5, 148.5);
       if (!collidesAt(nextX, ped.pos.z, 0.28)) ped.pos.x = nextX;
       if (!collidesAt(ped.pos.x, nextZ, 0.28)) ped.pos.z = nextZ;
       ped.velX *= Math.pow(0.02, dt);
@@ -1836,11 +2321,11 @@ function updatePedestrians(dt, elapsed) {
       const toZ = target.z - ped.pos.z;
       const distToNode = Math.hypot(toX, toZ);
 
-      if (distToNode < 0.55) {
+      if (distToNode < 0.65) {
         if (target.type === 'door' && Math.random() < 0.55) {
           ped.state = 'IDLE';
           ped.stateTimer = 3.0 + Math.random() * 4.5;
-          if (target.tag === 'club_entrance') ped.goalTag = 'stroll';
+          if (target.tag === 'club_entrance' || target.tag === 'pier_end') ped.goalTag = 'stroll';
         }
         ped.prevNode = ped.currentNode;
         ped.currentNode = ped.targetNode;
@@ -1856,6 +2341,8 @@ function updatePedestrians(dt, elapsed) {
         }
       }
     }
+
+    const deckLift = (ped.pos.x < -65.5 && Math.abs(ped.pos.z) < 3.1) ? 0.58 : 0;
 
     if (ped.state !== 'HURT') {
       let sepX = 0, sepZ = 0;
@@ -1888,17 +2375,11 @@ function updatePedestrians(dt, elapsed) {
       const actualSpeed = Math.hypot(moveX, moveZ);
 
       if (actualSpeed > 0.03) {
-        const nextX = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -48.5, 48.5);
-        const nextZ = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -48.5, 48.5);
+        const nextX = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -148.5, 148.5);
+        const nextZ = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -148.5, 148.5);
         let moved = false;
-        if (!collidesAt(nextX, ped.pos.z, 0.28)) {
-          ped.pos.x = nextX;
-          moved = true;
-        }
-        if (!collidesAt(ped.pos.x, nextZ, 0.28)) {
-          ped.pos.z = nextZ;
-          moved = true;
-        }
+        if (!collidesAt(nextX, ped.pos.z, 0.28)) { ped.pos.x = nextX; moved = true; }
+        if (!collidesAt(ped.pos.x, nextZ, 0.28)) { ped.pos.z = nextZ; moved = true; }
 
         if (moved) {
           const targetYaw = Math.atan2(-moveX, -moveZ);
@@ -1908,7 +2389,7 @@ function updatePedestrians(dt, elapsed) {
         }
       }
 
-      ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
+      ped.model.rig.position.set(ped.pos.x, deckLift, ped.pos.z);
       ped.model.rig.rotation.y = ped.yaw;
       ped.model.head.rotation.y = ped.headYaw;
 
@@ -1928,7 +2409,7 @@ function updatePedestrians(dt, elapsed) {
         ped.model.leftArm.elbow.rotation.x = -0.22 - Math.max(0, swing) * 0.25;
         ped.model.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -swing) * 0.25;
 
-        ped.model.rig.position.y = Math.abs(Math.cos(ped.walkCycle)) * 0.038;
+        ped.model.rig.position.y = deckLift + Math.abs(Math.cos(ped.walkCycle)) * 0.038;
         ped.model.upperBody.rotation.x = -0.04;
         ped.model.upperBody.rotation.z = Math.sin(ped.walkCycle) * 0.025;
       } else {
@@ -1943,25 +2424,24 @@ function updatePedestrians(dt, elapsed) {
         ped.model.leftArm.elbow.rotation.x = ped.model.leftArm.elbow.rotation.x * 0.85 - 0.12;
         ped.model.rightArm.elbow.rotation.x = ped.model.rightArm.elbow.rotation.x * 0.85 - 0.12;
 
-        ped.model.rig.position.y *= 0.85;
+        ped.model.rig.position.y = deckLift;
         ped.model.upperBody.rotation.x *= 0.85;
         ped.model.upperBody.rotation.z *= 0.85;
       }
     } else {
-      ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
+      ped.model.rig.position.set(ped.pos.x, deckLift, ped.pos.z);
     }
   }
 }
 
-
 // =========================================================
-// 11. ОРУЖИЕ, AMMU-NATION, ИНВЕНТАРЬ И СТРЕЛЬБА (v14)
+// 11. ОРУЖИЕ, AMMU-NATION, ИНВЕНТАРЬ И СТРЕЛЬБА
 // =========================================================
 const WEAPONS = {
-  pistol:  { name: 'Пистолет',  price: 350,  pack: 12, packPrice: 60,  dmg: 22, rate: 0.28, auto: false, pellets: 1, spread: 0.012, range: 60, len: 0.26, vol: 0.5, dur: 0.14 },
-  smg:     { name: 'Мини-SMG',  price: 1200, pack: 30, packPrice: 120, dmg: 11, rate: 0.085, auto: true, pellets: 1, spread: 0.04,  range: 55, len: 0.38, vol: 0.45, dur: 0.1 },
-  shotgun: { name: 'Дробовик',  price: 900,  pack: 8,  packPrice: 90,  dmg: 13, rate: 0.85, auto: false, pellets: 6, spread: 0.1,   range: 30, len: 0.7,  vol: 0.8, dur: 0.28 },
-  bazooka: { name: 'Базука',   price: 2500, pack: 3,  packPrice: 400, dmg: 0,  rate: 1.6,  auto: false, pellets: 1, spread: 0,     range: 70, len: 0.9,  vol: 1,   dur: 0.5, rocket: true }
+  pistol:  { name: 'Пистолет',  price: 350,  pack: 12, packPrice: 60,  dmg: 22, rate: 0.28, auto: false, pellets: 1, spread: 0.012, range: 65, len: 0.26, vol: 0.5, dur: 0.14 },
+  smg:     { name: 'Мини-SMG',  price: 1200, pack: 30, packPrice: 120, dmg: 11, rate: 0.085, auto: true, pellets: 1, spread: 0.04,  range: 60, len: 0.38, vol: 0.45, dur: 0.1 },
+  shotgun: { name: 'Дробовик',  price: 900,  pack: 8,  packPrice: 90,  dmg: 13, rate: 0.85, auto: false, pellets: 6, spread: 0.1,   range: 34, len: 0.7,  vol: 0.8, dur: 0.28 },
+  bazooka: { name: 'Базука',   price: 2500, pack: 3,  packPrice: 400, dmg: 0,  rate: 1.6,  auto: false, pellets: 1, spread: 0,     range: 85, len: 0.9,  vol: 1,   dur: 0.5, rocket: true }
 };
 const WKEYS = Object.keys(WEAPONS);
 const inv = { owned: {}, ammo: {}, current: null, last: null };
@@ -1969,7 +2449,6 @@ let nearShop = false, fireCd = 0, recoil = 0, flashT = 0, tracerT = 0, mouseHeld
 const panicPhrases = ['Он стреляет!', 'Бежим!', 'Помогите!', 'Полиция!'];
 const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
 
-// --- магазин Ammu-Nation (квартал справа-внизу от центра) ---
 const SHOP_X = 18.5, SHOP_Z = 18.6;
 box(SHOP_X, 1.6, SHOP_Z, 5, 3.2, 3.6, 0x39424a);
 box(SHOP_X, 3.3, SHOP_Z, 5.4, 0.2, 4.0, 0x20252b, false);
@@ -2003,7 +2482,6 @@ scene.add(shopClerk);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; shopClerk.add(ring);
 }
 
-// --- модели оружия: в руках (1-е лицо) и у персонажа (3-е лицо) ---
 function makeGun(type) {
   const w = WEAPONS[type];
   if (!w) return null;
@@ -2024,7 +2502,6 @@ const muzzle = new THREE.PointLight(0xffc870, 0, 8); scene.add(muzzle);
 const tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe9a0 }));
 tracer.frustumCulled = false; tracer.visible = false; scene.add(tracer);
 
-// --- интерфейс ---
 const wStyle = document.createElement('style');
 wStyle.textContent = `#wHud{display:none;position:fixed;right:14px;bottom:70px;padding:8px 12px;border-radius:10px;background:#102b3cdd;color:#fff;font:bold 14px Arial}
 #invBtn{position:fixed;right:14px;top:292px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#9fd8ff;font:bold 13px Arial;cursor:pointer;z-index:2}
@@ -2101,7 +2578,6 @@ addEventListener('keydown', e => {
 document.addEventListener('mousedown', e => { if (locked && e.button === 0 && !dialogueOpen && !cinematic) { mouseHeld = true; triggerPunch(); } });
 document.addEventListener('mouseup', e => { if (e.button === 0) mouseHeld = false; });
 
-// --- стрельба ---
 let actx = null;
 function shotSound(vol, dur) {
   try {
@@ -2113,10 +2589,14 @@ function shotSound(vol, dur) {
   } catch (err) {}
 }
 function rayWall(o, d, max, start) {
-  for (let t = start; t < max; t += 0.3) {
+  for (let t = start; t < max; t += 0.35) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
     if (y < 0) return t;
-    for (const c of collisionBoxes) if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && y > c.minY && y < c.maxY) return t;
+    const candidates = queryColliders(x, z, 0.1);
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && y > c.minY && y < c.maxY) return t;
+    }
   }
   return max;
 }
@@ -2211,22 +2691,21 @@ function updateWeapons(dt) {
 updateWHud();
 
 // =========================================================
-// 12. КРОВЬ, ЛУЖИ И БАЗУКА (v15)
+// 12. КРОВЬ, ЛУЖИ И БАЗУКА
 // =========================================================
-function surfClass(v) {
-  const a = Math.abs(v);
-  if (a < 4.5) return 2;
-  if (a < 6.6) return 1;
-  const q = Math.abs(a - 25);
-  if (q < 3.08) return 2;
-  if (q < 4.6) return 1;
-  return 0;
-}
 function surfY(x, z) {
-  const cx = surfClass(x), cz = surfClass(z);
-  if (cx === 2 || cz === 2) return 0.04;
-  if (cx === 1 || cz === 1) return 0.11;
-  return 0;
+  if (x < -65.5 && Math.abs(z) < 3.1) return 0.59;
+  for (const vr of V_ROADS) {
+    const d = Math.abs(x - vr.x);
+    if (d < vr.w / 2) return 0.04;
+    if (d < vr.w / 2 + 2.0) return 0.11;
+  }
+  for (const hr of H_ROADS) {
+    const d = Math.abs(z - hr.z);
+    if (d < hr.d / 2) return 0.04;
+    if (d < hr.d / 2 + 2.0) return 0.11;
+  }
+  return 0.015;
 }
 
 const bloodGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
@@ -2263,7 +2742,6 @@ function makePool(ped) {
   ped.pool = m;
 }
 
-// --- базука: ракета и взрыв ---
 const rockets = [], blasts = [];
 const boomLight = new THREE.PointLight(0xff8a30, 0, 30);
 scene.add(boomLight);
@@ -2281,7 +2759,7 @@ function launchRocket() {
   nose.position.y = 0.34; m.add(nose);
   for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.12, 0.14), mat(0x2c3520)); f.position.y = -0.2; f.rotation.y = k * Math.PI / 3; m.add(f); }
   const flame = new THREE.Sprite(flameMat); flame.position.y = -0.4; flame.scale.setScalar(0.5); m.add(flame);
-  rockets.push({ m, d: _aim.clone(), life: 3, flame });
+  rockets.push({ m, d: _aim.clone(), life: 3.5, flame });
   shakeAmt = Math.max(shakeAmt, 0.12);
   for (let k = 0; k < 10; k++) {
     const sx = Math.sin(player.yaw), sz = Math.cos(player.yaw);
@@ -2326,7 +2804,11 @@ function explode(p) {
 }
 function rocketBlocked(p) {
   if (p.y < 0.05) return true;
-  for (const c of collisionBoxes) if (p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ && p.y > c.minY && p.y < c.maxY) return true;
+  const candidates = queryColliders(p.x, p.z, 0.3);
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    if (p.x > c.minX && p.x < c.maxX && p.z > c.minZ && p.z < c.maxZ && p.y > c.minY && p.y < c.maxY) return true;
+  }
   for (const ped of pedestrians) {
     if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
     if (Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) < 0.5 && p.y < 1.95) return true;
@@ -2388,7 +2870,7 @@ function updateEffects(dt) {
 }
 
 // =========================================================
-// 13. ДЫМ, ЭФФЕКТЫ БАЗУКИ, ДИАЛОГИ И ОГРАБЛЕНИЯ (v16)
+// 13. ДЫМ, ЭФФЕКТЫ БАЗУКИ, ДИАЛОГИ И ОГРАБЛЕНИЯ
 // =========================================================
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const puffTex = (() => {
@@ -2461,27 +2943,26 @@ function applyShake() {
   }
 }
 
-// --- диалоги и ограбления ---
 let nearTalk = null, talkPed = null, lastTalk = null, pending = null, robTarget = null;
-const NAMES = ['Игорь', 'Лёша', 'Марина', 'Саша', 'Витя', 'Катя', 'Дима', 'Оля'];
+const NAMES = ['Игорь', 'Лёша', 'Марина', 'Саша', 'Витя', 'Катя', 'Дима', 'Оля', 'Артём', 'Лена'];
 const PERSONAS = ['trembler', 'trembler', 'brave', 'brave', 'broke', 'sneaky', 'sneaky', 'phone', 'phone', 'rich'];
 const GEN_LINES = [
-  'Классная погода сегодня, правда?',
+  'Классная погода сегодня! На западном пляже сейчас свежий бриз.',
   'Говорят, в PULSE LOUNGE вечером жарко. Не бывал?',
-  'Слышал, у Карла вечно какие-то дела. Мутный тип, но платит.',
-  'Где-то в квартале справа есть магазин Ammu-Nation. Сам туда не хожу, нервы.',
-  'Район тихий, пока кто-нибудь не начинает палить.',
+  'На севере выстроили целый квартал небоскрёбов — виды оттуда мощные.',
+  'В южных доках вечно разгружают контейнеры, будь там осторожнее.',
+  'В восточном пригороде живут одни богачи в виллах с бассейнами.',
   'Не люблю этот перекрёсток. То пробки, то стрельба.'
 ];
 const PERSONA_LINES = {
   trembler: ['Ой... ты же не из тех, кто стреляет? Я просто иду домой.', 'У меня кот дома один, мне нельзя в неприятности!'],
-  brave: ['Чего уставился? Я в этом районе пятнадцать лет живу.', 'Меня на понт не возьмёшь, парень.'],
+  brave: ['Чего уставился? Я в этом городе двадцать лет живу.', 'Меня на понт не возьмёшь, парень.'],
   broke: ['Эх, до зарплаты ещё две недели, а в кошельке ветер гуляет.', 'Если найдёшь работу, шепни. Мне тоже надо.'],
-  sneaky: ['Я знаю один секрет... но он стоит денег. Шучу! Наверное.', 'Тут за углом такие дела творятся, никому не говори.'],
+  sneaky: ['Я знаю один секрет... но он стоит денег. Шучу! Наверное.', 'Тут в доках такие грузы приходят, никому не говори.'],
   phone: ['Подожди, мне тут сообщение... ой, не обращай внимания.', 'У меня в телефоне 102 на быстром наборе. Так, на всякий случай.'],
-  rich: ['Я бы подвёз, но водитель стоит в пробке.', 'Деньги — это просто бумага. Но бумаги у меня много.']
+  rich: ['Я еду к себе на виллу на восток, водитель уже ждёт.', 'Деньги — это просто бумага. Но бумаги у меня много.']
 };
-const TIPS = ['Он шепнул: «Выстрел в голову решает всё».', 'Он шепнул: «Патроны лучше брать про запас».', 'Он шепнул: «Базука — это дорого, но весело».', 'Он сунул бумажку. Там рецепт борща.'];
+const TIPS = ['Он шепнул: «Выстрел в голову решает всё».', 'Он шепнул: «Зажимай Shift, чтобы бежать быстрее».', 'Он шепнул: «На пирсе на западе отличный закат».', 'Он сунул бумажку. Там рецепт борща.'];
 
 const wStyle2 = document.createElement('style');
 wStyle2.textContent = `#gToast{display:none;position:fixed;left:50%;top:92px;transform:translateX(-50%);padding:10px 16px;border-radius:10px;color:#fff;font:bold 14px Arial;z-index:4;max-width:min(520px,calc(100% - 28px));text-align:center;box-shadow:0 4px 16px #0005}
@@ -2645,9 +3126,8 @@ function updateExtra(dt) {
   shakeAmt *= Math.pow(0.003, dt);
 }
 
-
 // =========================================================
-// 14. ОНЛАЙН С ДРУЗЬЯМИ (v18.3): игроки, одежда, оружие в руке, выстрелы, взрывы
+// 14. ОНЛАЙН С ДРУЗЬЯМИ (v19.0)
 // =========================================================
 const remotes = new Map();
 let ws = null, myId = null, netSendT = 0;
@@ -2711,30 +3191,14 @@ function addRemote(id, name, hp = 100, dead = false, outfit = null, weapon = nul
   remoteTpGun.rotation.x = -Math.PI / 2;
   remoteTpGun.visible = false;
 
-  if (outfit && typeof applyOutfit === 'function') {
-    applyOutfit(m, outfit);
-  }
+  if (outfit && typeof applyOutfit === 'function') applyOutfit(m, outfit);
 
   m.rig.visible = false;
   scene.add(m.rig);
   const remoteObj = {
-    m,
-    label,
-    tpGun: remoteTpGun,
-    id,
-    name,
-    hp,
-    dead,
-    weapon: null,
-    x: 0,
-    z: 0,
-    yaw: 0,
-    tx: 0,
-    tz: 0,
-    tyaw: 0,
-    pu: 0,
-    seen: false,
-    cyc: 0
+    m, label, tpGun: remoteTpGun,
+    id, name, hp, dead, weapon: null,
+    x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, pu: 0, seen: false, cyc: 0
   };
   setRemoteWeapon(remoteObj, weapon);
   remotes.set(id, remoteObj);
@@ -2744,7 +3208,7 @@ function removeRemote(id) {
   const r = remotes.get(id); if (!r) return;
   scene.remove(r.m.rig); remotes.delete(id); updateOnline();
 }
-function updateOnline() { statusEl.textContent = 'v18.3 · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
+function updateOnline() { statusEl.textContent = APP_VERSION + ' · Онлайн: ' + (remotes.size + 1) + ' · комната ' + roomName; }
 const statusEl = document.querySelector('#status');
 
 function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -2755,20 +3219,14 @@ function netWeapon() { netSend({ t: 'weapon', w: inv.current || null }); }
 
 function connect() {
   const url = serverUrl();
-  if (!url) { statusEl.textContent = 'v18.3 · Офлайн (без друзей)'; return; }
+  if (!url) { statusEl.textContent = APP_VERSION + ' · Офлайн (без друзей)'; return; }
   askName();
-  try { ws = new WebSocket(url); } catch (err) { statusEl.textContent = 'v18.3 · Неверный адрес сервера'; return; }
+  try { ws = new WebSocket(url); } catch (err) { statusEl.textContent = APP_VERSION + ' · Неверный адрес сервера'; return; }
   ws.onopen = () => {
     const currentOutfit = (typeof wardrobe !== 'undefined' && wardrobe.equipped)
       ? { shirt: wardrobe.equipped.shirt, pants: wardrobe.equipped.pants, acc: [...wardrobe.equipped.acc] }
       : { shirt: 'shirt0', pants: 'pants0', acc: [] };
-    netSend({
-      t: 'join',
-      room: roomName,
-      name: myName,
-      outfit: currentOutfit,
-      weapon: inv.current || null
-    });
+    netSend({ t: 'join', room: roomName, name: myName, outfit: currentOutfit, weapon: inv.current || null });
   };
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -2798,12 +3256,12 @@ function connect() {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
       const r = remotes.get(m.id);
       if (r && m.w) setRemoteWeapon(r, m.w);
-      if (w) shotSound(w.vol * Math.max(0, 1 - d / 45), w.dur);
+      if (w) shotSound(w.vol * Math.max(0, 1 - d / 55), w.dur);
     } else if (m.t === 'boom') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
       blastFx(new THREE.Vector3(m.x, m.y, m.z));
-      shotSound(Math.max(0, 1 - d / 60), 0.5);
-      if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
+      shotSound(Math.max(0, 1 - d / 75), 0.5);
+      if (d < 30) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 30));
     } else if (m.t === 'hp') {
       if (m.id === myId) {
         const attacker = remotes.get(m.from);
@@ -2835,7 +3293,7 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = 'v18.3 · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
+  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = APP_VERSION + ' · Нет связи, переподключаюсь…'; setTimeout(connect, 2000); };
 }
 
 function netTick(dt) {
@@ -2849,460 +3307,523 @@ function netTick(dt) {
     if (!r.seen || r.dead) continue;
     const px = r.x, pz = r.z;
     r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k; r.yaw = lerpAngle(r.yaw, r.tyaw, k);
-    const sp = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 0.001);
-    const rig = r.m.rig; rig.position.x = r.x; rig.position.z = r.z; rig.rotation.y = r.yaw;
-    if (sp > 0.4) {
-      r.cyc += dt * 10.5 * Math.min(1, sp / player.speed);
-      const sw = Math.sin(r.cyc) * 0.65;
-      r.m.leftLeg.rotation.x = sw; r.m.rightLeg.rotation.x = -sw; r.m.leftArm.rotation.x = -sw * 0.75; r.m.rightArm.rotation.x = sw * 0.75;
-      rig.position.y = Math.abs(Math.cos(r.cyc)) * 0.05;
+    const sp = Math.hypot(r.x - px, r.z - pz) / (dt || 0.016);
+    const deckLift = (r.x < -65.5 && Math.abs(r.z) < 3.1) ? 0.58 : 0;
+    r.m.rig.position.set(r.x, deckLift, r.z); r.m.rig.rotation.y = r.yaw;
+    if (sp > 0.25) {
+      r.cyc += dt * 10; const sw = Math.sin(r.cyc) * 0.55;
+      r.m.leftLeg.rotation.x = sw; r.m.rightLeg.rotation.x = -sw;
+      r.m.leftArm.rotation.x = -sw * 0.5;
+      if (r.weapon) {
+        r.m.rightArm.rotation.x = 1.45;
+      } else if (!r.pu) {
+        r.m.rightArm.rotation.x = sw * 0.5;
+      }
+      r.m.rig.position.y = deckLift + Math.abs(Math.cos(r.cyc)) * 0.03;
     } else {
-      for (const l of [r.m.leftLeg, r.m.rightLeg, r.m.leftArm, r.m.rightArm]) l.rotation.x *= 0.8;
-      rig.position.y *= 0.8;
+      r.m.leftLeg.rotation.x *= 0.8; r.m.rightLeg.rotation.x *= 0.8; r.m.leftArm.rotation.x *= 0.8;
+      if (r.weapon) {
+        r.m.rightArm.rotation.x = 1.45;
+      } else if (!r.pu) {
+        r.m.rightArm.rotation.x *= 0.8;
+      }
+      r.m.rig.position.y = deckLift;
     }
-    if (r.weapon) {
-      r.m.rightArm.rotation.x = 1.45;
-    } else if (r.pu) {
-      r.m.rightArm.rotation.x = -1.4;
-    }
+    if (!r.weapon && r.pu) r.m.rightArm.rotation.x = 1.75;
   }
 }
-
+connect();
 
 // =========================================================
-// 15. МАГАЗИН ОДЕЖДЫ (v18.3): уникальные фасоны, принты, аксессуары и примерка перед покупкой
+// 15. МАГАЗИН ОДЕЖДЫ И КАСТОМИЗАЦИЯ СИДЖЕЯ
 // =========================================================
 const CLOTHES_X = -12, CLOTHES_Z = 5.6;
+const wardrobeMarker = makeQuestMarker(new THREE.Vector3(CLOTHES_X, 0, CLOTHES_Z), 0x68d8ff, 'ОДЕЖДА');
+wardrobeMarker.visible = true;
 
+const PRINT_CACHE = {};
 function makePrintTexture(kind) {
+  if (PRINT_CACHE[kind]) return PRINT_CACHE[kind];
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, 256, 256);
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
 
   if (kind === 'grove') {
-    g.fillStyle = '#1f6e3d';
-    g.beginPath();
-    g.arc(128, 128, 92, 0, Math.PI * 2);
-    g.fill();
-    g.lineWidth = 8;
-    g.strokeStyle = '#ffd36b';
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.font = 'bold 44px Arial';
-    g.textAlign = 'center';
-    g.fillText('GROVE', 128, 122);
-    g.font = 'bold 26px Arial';
-    g.fillStyle = '#ffd36b';
-    g.fillText('STREET 4 LIFE', 128, 160);
+    ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(128, 128, 92, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 46px Arial'; ctx.textAlign = 'center';
+    ctx.fillText('GROVE', 128, 120);
+    ctx.fillStyle = '#ffd36b'; ctx.font = 'bold 34px Arial';
+    ctx.fillText('STREET', 128, 162);
   } else if (kind === 'flame') {
-    g.fillStyle = '#ff4d2d';
-    g.beginPath();
-    g.moveTo(64, 210);
-    g.quadraticCurveTo(56, 120, 102, 72);
-    g.quadraticCurveTo(106, 118, 128, 42);
-    g.quadraticCurveTo(154, 112, 164, 78);
-    g.quadraticCurveTo(205, 130, 190, 210);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#ffd36b';
-    g.beginPath();
-    g.moveTo(92, 210);
-    g.quadraticCurveTo(96, 145, 128, 96);
-    g.quadraticCurveTo(160, 145, 164, 210);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#111';
-    g.font = 'bold 30px Arial';
-    g.textAlign = 'center';
-    g.fillText('LOS SANTOS', 128, 198);
+    const grd = ctx.createLinearGradient(0, 40, 0, 220);
+    grd.addColorStop(0, '#fff066'); grd.addColorStop(0.5, '#ff6b1a'); grd.addColorStop(1, '#c81d11');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.moveTo(50, 210);
+    ctx.quadraticCurveTo(45, 130, 88, 110);
+    ctx.quadraticCurveTo(78, 145, 102, 135);
+    ctx.quadraticCurveTo(100, 65, 132, 36);
+    ctx.quadraticCurveTo(156, 85, 146, 128);
+    ctx.quadraticCurveTo(175, 95, 196, 125);
+    ctx.quadraticCurveTo(212, 165, 198, 210);
+    ctx.closePath(); ctx.fill();
   } else if (kind === 'skull') {
-    g.fillStyle = '#f2f2f2';
-    g.beginPath();
-    g.arc(128, 112, 62, Math.PI, 0);
-    g.lineTo(176, 155);
-    g.lineTo(154, 155);
-    g.lineTo(154, 188);
-    g.lineTo(102, 188);
-    g.lineTo(102, 155);
-    g.lineTo(80, 155);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#14151a';
-    g.beginPath();
-    g.arc(106, 116, 15, 0, Math.PI * 2);
-    g.arc(150, 116, 15, 0, Math.PI * 2);
-    g.fill();
-    g.fillRect(114, 164, 6, 20);
-    g.fillRect(126, 164, 6, 20);
-    g.fillRect(138, 164, 6, 20);
+    ctx.fillStyle = '#f2f2ee';
+    ctx.beginPath(); ctx.arc(128, 108, 56, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(96, 142, 64, 42);
+    ctx.fillStyle = '#15171c';
+    ctx.beginPath(); ctx.arc(107, 106, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(149, 106, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(110, 162, 6, 22); ctx.fillRect(125, 162, 6, 22); ctx.fillRect(140, 162, 6, 22);
   }
   const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
+  PRINT_CACHE[kind] = tex;
   return tex;
 }
 
-const PRINT_TEX = {
-  grove: makePrintTexture('grove'),
-  flame: makePrintTexture('flame'),
-  skull: makePrintTexture('skull')
-};
-
-const CLOTHES = {
+const CLOTHES_CATALOG = {
   shirt: [
-    { id: 'shirt0', name: 'Белая майка (своя)',     color: 0xf4f4f0, price: 0,   cut: 'singlet' },
-    { id: 'shirt1', name: 'Футболка Grove (принт)',   color: 0x1d232a, price: 180, cut: 'tee',     print: 'grove' },
-    { id: 'shirt2', name: 'Футболка Flame (принт)',   color: 0xf4f1ea, price: 220, cut: 'tee',     print: 'flame', oversize: true },
-    { id: 'shirt3', name: 'Чёрная с черепом (принт)', color: 0x181920, price: 240, cut: 'tee',     print: 'skull', oversize: true },
-    { id: 'shirt4', name: 'Худи с капюшоном',         color: 0x3b4454, price: 380, cut: 'hoodie' },
-    { id: 'shirt5', name: 'Кожаная косуха',           color: 0x191a1f, price: 550, cut: 'jacket' },
-    { id: 'shirt6', name: 'Университетский бомбер',   color: 0x8f242c, price: 460, cut: 'varsity' }
+    { id: 'shirt0', name: 'Белая майка',        price: 0,   color: 0xf4f4f0, style: 'singlet',  print: null },
+    { id: 'shirt1', name: 'Чёрная майка',       price: 80,  color: 0x1e2026, style: 'singlet',  print: null },
+    { id: 'shirt2', name: 'Оверсайз Grove',     price: 160, color: 0x1f6e3d, style: 'oversize', print: 'grove' },
+    { id: 'shirt3', name: 'Оверсайз Огонь',     price: 190, color: 0x181a20, style: 'oversize', print: 'flame' },
+    { id: 'shirt4', name: 'Оверсайз Череп',     price: 210, color: 0x8f1d24, style: 'oversize', print: 'skull' },
+    { id: 'shirt5', name: 'Худи Лос-Сантос',    price: 280, color: 0x262a34, style: 'hoodie',   print: null },
+    { id: 'shirt6', name: 'Косуха байкера',     price: 380, color: 0x17181c, style: 'jacket',   print: null },
+    { id: 'shirt7', name: 'Бомбер «Grove»',     price: 340, color: 0x1e5c37, style: 'varsity',  print: null }
   ],
   pants: [
-    { id: 'pants0', name: 'Синие джинсы (свои)',      color: 0x284d8c, price: 0,   cut: 'regular' },
-    { id: 'pants1', name: 'Пляжные шорты',            color: 0x2c6e91, price: 170, cut: 'shorts' },
-    { id: 'pants2', name: 'Спортивки с лампасами',    color: 0x1b1d24, price: 240, cut: 'track' },
-    { id: 'pants3', name: 'Карго с карманами',        color: 0x6c663d, price: 290, cut: 'cargo' },
-    { id: 'pants4', name: 'Широкие багги-джинсы',     color: 0x8ca2b8, price: 330, cut: 'baggy' }
+    { id: 'pants0', name: 'Синие джинсы',       price: 0,   color: 0x284d8c, style: 'jeans' },
+    { id: 'pants1', name: 'Чёрные джинсы',      price: 110, color: 0x1d2026, style: 'jeans' },
+    { id: 'pants2', name: 'Светлые джинсы',     price: 130, color: 0x5c82b8, style: 'jeans' },
+    { id: 'pants3', name: 'Шорты хаки',         price: 140, color: 0xb89f72, style: 'shorts' },
+    { id: 'pants4', name: 'Шорты деним',        price: 150, color: 0x335d9e, style: 'shorts' },
+    { id: 'pants5', name: 'Спортивки с полосой',price: 180, color: 0x1b1e24, style: 'track' },
+    { id: 'pants6', name: 'Карго олива',        price: 220, color: 0x4b5738, style: 'cargo' },
+    { id: 'pants7', name: 'Широкие багги',      price: 240, color: 0x3d3833, style: 'baggy' }
   ],
   acc: [
-    { id: 'acc_chain',    name: 'Золотая цепь с кулоном', price: 420, slot: 'chain' },
-    { id: 'acc_glasses',  name: 'Чёрные очки',            price: 160, slot: 'glasses' },
-    { id: 'acc_cap',      name: 'Кепка Grove Street',     price: 190, slot: 'cap' },
-    { id: 'acc_bandana',  name: 'Бандана на лицо',        price: 150, slot: 'bandana' },
-    { id: 'acc_backpack', name: 'Городской рюкзак',       price: 310, slot: 'backpack' }
+    { id: 'chain',    name: 'Золотая цепь',     price: 320 },
+    { id: 'glasses',  name: 'Тёмные очки',      price: 140 },
+    { id: 'cap',      name: 'Кепка Grove',      price: 110 },
+    { id: 'bandana',  name: 'Зелёная бандана',  price: 95  },
+    { id: 'backpack', name: 'Городской рюкзак', price: 210 }
   ]
 };
 
-const wardrobe = {
-  owned: { shirt0: true, pants0: true },
-  equipped: { shirt: 'shirt0', pants: 'pants0', acc: [] }
-};
+const WARDROBE_STORAGE_KEY = 'small3dworld_wardrobe_v1';
 
 function loadWardrobeStorage() {
   try {
-    const raw = localStorage.getItem('wardrobe_v1');
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved && typeof saved.owned === 'object') {
-      Object.assign(wardrobe.owned, saved.owned);
+    const raw = localStorage.getItem(WARDROBE_STORAGE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return null;
+
+    const validShirts = new Set(CLOTHES_CATALOG.shirt.map(i => i.id));
+    const validPants  = new Set(CLOTHES_CATALOG.pants.map(i => i.id));
+    const validAcc    = new Set(CLOTHES_CATALOG.acc.map(i => i.id));
+
+    const owned = { shirt: ['shirt0'], pants: ['pants0'], acc: [] };
+    if (Array.isArray(data.owned?.shirt)) {
+      data.owned.shirt.forEach(id => { if (validShirts.has(id) && !owned.shirt.includes(id)) owned.shirt.push(id); });
     }
-    if (saved && saved.equipped) {
-      if (CLOTHES.shirt.some(i => i.id === saved.equipped.shirt) && wardrobe.owned[saved.equipped.shirt]) {
-        wardrobe.equipped.shirt = saved.equipped.shirt;
-      }
-      if (CLOTHES.pants.some(i => i.id === saved.equipped.pants) && wardrobe.owned[saved.equipped.pants]) {
-        wardrobe.equipped.pants = saved.equipped.pants;
-      }
-      if (Array.isArray(saved.equipped.acc)) {
-        wardrobe.equipped.acc = saved.equipped.acc.filter(slot => {
-          const item = CLOTHES.acc.find(a => a.slot === slot);
-          return item && wardrobe.owned[item.id];
-        });
-      }
+    if (Array.isArray(data.owned?.pants)) {
+      data.owned.pants.forEach(id => { if (validPants.has(id) && !owned.pants.includes(id)) owned.pants.push(id); });
     }
-  } catch (e) {}
+    if (Array.isArray(data.owned?.acc)) {
+      data.owned.acc.forEach(id => { if (validAcc.has(id) && !owned.acc.includes(id)) owned.acc.push(id); });
+    }
+
+    const eqShirt = validShirts.has(data.equipped?.shirt) ? data.equipped.shirt : 'shirt0';
+    const eqPants = validPants.has(data.equipped?.pants)  ? data.equipped.pants  : 'pants0';
+    const eqAcc   = Array.isArray(data.equipped?.acc)
+      ? data.equipped.acc.filter(id => validAcc.has(id))
+      : [];
+
+    if (!owned.shirt.includes(eqShirt)) owned.shirt.push(eqShirt);
+    if (!owned.pants.includes(eqPants)) owned.pants.push(eqPants);
+    eqAcc.forEach(id => { if (!owned.acc.includes(id)) owned.acc.push(id); });
+
+    return {
+      owned,
+      equipped: { shirt: eqShirt, pants: eqPants, acc: eqAcc },
+      money: (typeof data.money === 'number' && isFinite(data.money) && data.money >= 0) ? Math.floor(data.money) : null
+    };
+  } catch (e) {
+    return null;
+  }
 }
 
 function saveWardrobeStorage() {
   try {
-    localStorage.setItem('wardrobe_v1', JSON.stringify({
-      owned: wardrobe.owned,
-      equipped: wardrobe.equipped
+    localStorage.setItem(WARDROBE_STORAGE_KEY, JSON.stringify({
+      owned: {
+        shirt: [...wardrobe.owned.shirt],
+        pants: [...wardrobe.owned.pants],
+        acc:   [...wardrobe.owned.acc]
+      },
+      equipped: {
+        shirt: wardrobe.equipped.shirt,
+        pants: wardrobe.equipped.pants,
+        acc:   [...wardrobe.equipped.acc]
+      },
+      money
     }));
   } catch (e) {}
 }
 
-let previewOutfit = null;
-
-function cloneOutfit(o) {
-  return {
-    shirt: o.shirt,
-    pants: o.pants,
-    acc: Array.isArray(o.acc) ? [...o.acc] : []
-  };
+const savedWardrobe = loadWardrobeStorage();
+const wardrobe = {
+  owned: savedWardrobe ? savedWardrobe.owned : { shirt: ['shirt0'], pants: ['pants0'], acc: [] },
+  equipped: savedWardrobe ? savedWardrobe.equipped : { shirt: 'shirt0', pants: 'pants0', acc: [] },
+  preview: null
+};
+if (savedWardrobe && savedWardrobe.money !== null) {
+  money = savedWardrobe.money;
+  updateMoney();
 }
 
 function applyOutfit(model, outfit) {
-  const sh = CLOTHES.shirt.find(i => i.id === outfit.shirt) || CLOTHES.shirt[0];
-  const pa = CLOTHES.pants.find(i => i.id === outfit.pants) || CLOTHES.pants[0];
+  if (!model || !outfit) return;
+  const sh = CLOTHES_CATALOG.shirt.find(x => x.id === outfit.shirt) || CLOTHES_CATALOG.shirt[0];
+  const pt = CLOTHES_CATALOG.pants.find(x => x.id === outfit.pants) || CLOTHES_CATALOG.pants[0];
+  const st = sh.style || 'singlet';
 
-  // 1. Верх
   model.shirtMat.color.setHex(sh.color);
-  const isSinglet = sh.cut === 'singlet';
-  const isShortSleeve = sh.cut === 'tee';
-  const isLongSleeve = sh.cut === 'hoodie' || sh.cut === 'jacket' || sh.cut === 'varsity';
+  model.shirtMat.roughness = st === 'jacket' ? 0.45 : 0.9;
+  model.shirtMat.metalness = st === 'jacket' ? 0.25 : 0.05;
 
-  model.singletCutouts.forEach(m => { m.visible = isSinglet; });
-  model.sleeves.forEach(m => { m.visible = isShortSleeve; });
-  model.longSleeves.forEach(m => { m.visible = isLongSleeve; });
+  const isOversize = st === 'oversize';
+  const isOuter = st === 'hoodie' || st === 'jacket' || st === 'varsity';
+  model.torsoMesh.scale.set(isOversize ? 1.13 : (isOuter ? 1.07 : 1.0), 1.0, isOversize ? 1.18 : (isOuter ? 1.1 : 1.0));
 
-  Object.entries(model.shirtExtras).forEach(([key, meshes]) => {
-    meshes.forEach(m => { m.visible = (sh.cut === key); });
-  });
-
-  if (sh.oversize || sh.cut === 'hoodie' || sh.cut === 'jacket' || sh.cut === 'varsity') {
-    model.torsoMesh.scale.set(1.07, 1.02, 1.1);
-  } else {
-    model.torsoMesh.scale.set(1, 1, 1);
-  }
-
-  if (sh.print && PRINT_TEX[sh.print]) {
-    model.chestPrintMesh.material.map = PRINT_TEX[sh.print];
+  if (sh.print) {
+    model.chestPrintMesh.material.map = makePrintTexture(sh.print);
     model.chestPrintMesh.material.needsUpdate = true;
-    model.chestPrintMesh.position.z = (sh.oversize ? -0.181 : -0.164);
+    model.chestPrintMesh.position.z = isOversize ? -0.192 : -0.164;
     model.chestPrintMesh.visible = true;
   } else {
     model.chestPrintMesh.visible = false;
   }
 
-  // 2. Низ
-  model.pantsMat.color.setHex(pa.color);
-  model.legs.forEach(leg => {
-    const isShorts = pa.cut === 'shorts';
-    const isBaggy = pa.cut === 'baggy';
-    const isCargo = pa.cut === 'cargo';
-    const isTrack = pa.cut === 'track';
-
-    leg.legMain.scale.set(isBaggy || isCargo ? 1.16 : 1, isShorts ? 0.54 : 1, isBaggy || isCargo ? 1.16 : 1);
-    leg.legMain.position.y = isShorts ? -0.21 : -0.39;
-    leg.legSkin.visible = isShorts;
-    leg.cargoPocket.visible = isCargo;
-    leg.trackStripe.visible = isTrack;
+  const isSinglet = st === 'singlet';
+  if (model.singletCutouts) model.singletCutouts.forEach(m => { m.visible = isSinglet; });
+  if (model.sleeves) model.sleeves.forEach(s => {
+    s.visible = isOversize;
+    s.scale.set(isOversize ? 1.15 : 1, isOversize ? 1.35 : 1, isOversize ? 1.15 : 1);
   });
+  if (model.longSleeves) model.longSleeves.forEach(ls => { ls.visible = isOuter; });
+  if (model.shirtExtras) {
+    Object.entries(model.shirtExtras).forEach(([k, arr]) => {
+      arr.forEach(m => { m.visible = (k === st); });
+    });
+  }
 
-  // 3. Аксессуары
-  const activeAcc = new Set(outfit.acc || []);
-  Object.entries(model.accGroup).forEach(([slot, grp]) => {
-    grp.visible = activeAcc.has(slot);
+  model.pantsMat.color.setHex(pt.color);
+  const pStyle = pt.style || 'jeans';
+  if (model.legs) {
+    model.legs.forEach(l => {
+      const isShorts = pStyle === 'shorts';
+      l.legMain.scale.set(pStyle === 'baggy' ? 1.18 : 1.0, isShorts ? 0.52 : 1.0, pStyle === 'baggy' ? 1.18 : 1.0);
+      l.legMain.position.y = isShorts ? -0.2 : -0.39;
+      l.legSkin.visible = isShorts;
+      l.cargoPocket.visible = (pStyle === 'cargo');
+      l.trackStripe.visible = (pStyle === 'track');
+    });
+  }
+
+  const activeAcc = outfit.acc || [];
+  Object.entries(model.accGroup).forEach(([k, grp]) => {
+    grp.visible = activeAcc.includes(k);
   });
 }
 
-function netOutfit() {
-  saveWardrobeStorage();
-  netSend({ t: 'outfit', outfit: cloneOutfit(wardrobe.equipped) });
-}
-
-loadWardrobeStorage();
 applyOutfit(cj, wardrobe.equipped);
-connect();
-
-const clothesMarker = makeQuestMarker(new THREE.Vector3(CLOTHES_X, 0, CLOTHES_Z), 0xc77dff, 'ОДЕЖДА');
-clothesMarker.visible = true;
-let wardrobeOpen = false, wardrobeArmed = true, wardrobeTab = 'shirt', wardrobeSave = null;
 
 const cStyle = document.createElement('style');
-cStyle.textContent = `#cpanel{display:none;position:fixed;left:14px;top:50%;transform:translateY(-50%);width:min(350px,calc(100% - 28px));max-height:82vh;overflow:auto;padding:14px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;box-shadow:0 8px 30px #0008;font-size:13px;z-index:4}
-#cpanel h3{margin:0 0 4px;color:#ffd36b;font-size:17px}#cpanel .hint{font-size:12px;opacity:.78;margin-bottom:10px}
-#cpanel .tabs{display:flex;gap:5px;margin-bottom:8px}
-#cpanel button{border:0;border-radius:8px;padding:7px 10px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer;font-size:12px}
-#cpanel button.tab{flex:1;background:#2b4656;color:#fff}#cpanel button.tab.on{background:#c77dff;color:#1a1020}
-#cpanel button.try{background:#3a6b88;color:#fff}#cpanel button.try.on{background:#4ef2c2;color:#102229}
-#cpanel button:disabled{opacity:.45;cursor:default}
-#cpanel .crow{display:flex;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid #ffffff22}
-#cpanel .crow.previewing{background:#ffffff0d;padding-left:6px;padding-right:6px;border-radius:8px}
-#cpanel .sw{width:20px;height:20px;border-radius:6px;border:2px solid #fff;flex:none}#cpanel .nm{flex:1;line-height:1.25}
-#cpanel .tag{display:inline-block;font-size:10px;padding:1px 5px;border-radius:4px;background:#ffffff22;color:#ffd36b;margin-left:4px}
-#cpanel .btns{display:flex;gap:5px;flex:none}
-#cpanel .exit{width:100%;margin-top:10px;padding:9px;background:#d7e0e5;font-size:13px}`;
+cStyle.textContent = `
+#wardrobeBtn{position:fixed;right:14px;top:249px;padding:9px 13px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font:bold 13px Arial;cursor:pointer;z-index:2}
+#wardrobePanel{display:none;position:fixed;left:16px;top:50%;transform:translateY(-50%);width:min(365px,calc(100% - 32px));max-height:82vh;overflow:auto;padding:15px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;z-index:7;box-shadow:0 8px 30px #0008;font-family:Arial,sans-serif}
+.wcat{display:flex;gap:6px;margin:10px 0}
+.wcat button{flex:1;padding:7px 4px;border:0;border-radius:8px;background:#223f4e;color:#cde7f5;font-weight:bold;cursor:pointer;font-size:12px}
+.wcat button.active{background:#f0c35b;color:#222}
+.citem{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #ffffff1e;font-size:13px}
+.citem button{border:0;border-radius:8px;padding:7px 10px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer;font-size:12px}
+.citem button.eq{background:#4ef2c2;color:#112}
+.citem button:disabled{opacity:.4;cursor:default}
+#wardrobeHint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:#102b3cdd;color:#ffd36b;font:bold 13px Arial;display:none;z-index:7;pointer-events:none}
+`;
 document.head.appendChild(cStyle);
-const cpanel = document.createElement('div'); cpanel.id = 'cpanel'; document.body.appendChild(cpanel);
 
-function isPreviewingItem(tab, it) {
-  if (!previewOutfit) return false;
-  if (tab === 'acc') return previewOutfit.acc.includes(it.slot);
-  return previewOutfit[tab] === it.id;
-}
+const wardrobeBtn = document.createElement('button');
+wardrobeBtn.id = 'wardrobeBtn';
+wardrobeBtn.type = 'button';
+wardrobeBtn.textContent = 'Одежда (C)';
+document.body.appendChild(wardrobeBtn);
 
-function isEquippedItem(tab, it) {
-  if (tab === 'acc') return wardrobe.equipped.acc.includes(it.slot);
-  return wardrobe.equipped[tab] === it.id;
+const wardrobePanel = document.createElement('div');
+wardrobePanel.id = 'wardrobePanel';
+document.body.appendChild(wardrobePanel);
+
+const wardrobeHint = document.createElement('div');
+wardrobeHint.id = 'wardrobeHint';
+wardrobeHint.textContent = 'Тяни мышью по экрану, чтобы повернуть персонажа';
+document.body.appendChild(wardrobeHint);
+
+let wardrobeOpen = false;
+let wardrobeTab = 'shirt';
+let prevThirdPerson = false;
+let previewYaw = 0;
+let dragPreview = false, dragStartX = 0;
+
+function broadcastOutfit() {
+  if (typeof netSend === 'function') {
+    netSend({ t: 'outfit', outfit: { shirt: wardrobe.equipped.shirt, pants: wardrobe.equipped.pants, acc: [...wardrobe.equipped.acc] } });
+  }
 }
 
 function renderWardrobe() {
-  const hex = c => '#' + c.toString(16).padStart(6, '0');
-  let h = '<h3>Магазин одежды</h3><div class="hint">Крути персонажа мышью / пальцем. Примерь любую вещь перед покупкой!</div><div class="tabs">' +
-    `<button class="tab ${wardrobeTab === 'shirt' ? 'on' : ''}" data-tab="shirt">Верх</button>` +
-    `<button class="tab ${wardrobeTab === 'pants' ? 'on' : ''}" data-tab="pants">Штаны</button>` +
-    `<button class="tab ${wardrobeTab === 'acc' ? 'on' : ''}" data-tab="acc">Аксессуары</button></div>`;
+  const cur = wardrobe.preview;
+  let html = `<div style="display:flex;justify-content:space-between;align-items:center">
+    <b style="color:#ffd36b;font-size:16px">МАГАЗИН ОДЕЖДЫ</b>
+    <span style="color:#9df2a5;font-weight:bold">$ ${money.toLocaleString('en-US')}</span>
+  </div>
+  <div class="wcat">
+    <button data-tab="shirt" class="${wardrobeTab === 'shirt' ? 'active' : ''}">Верх</button>
+    <button data-tab="pants" class="${wardrobeTab === 'pants' ? 'active' : ''}">Низ</button>
+    <button data-tab="acc" class="${wardrobeTab === 'acc' ? 'active' : ''}">Аксессуары</button>
+  </div>`;
 
-  for (const it of CLOTHES[wardrobeTab]) {
-    const owned = !!wardrobe.owned[it.id];
-    const on = isEquippedItem(wardrobeTab, it);
-    const trying = isPreviewingItem(wardrobeTab, it);
+  for (const item of CLOTHES_CATALOG[wardrobeTab]) {
+    const isOwned = wardrobe.owned[wardrobeTab].includes(item.id);
+    const isEquipped = wardrobeTab === 'acc'
+      ? wardrobe.equipped.acc.includes(item.id)
+      : wardrobe.equipped[wardrobeTab] === item.id;
+    const isPreviewing = wardrobeTab === 'acc'
+      ? cur.acc.includes(item.id)
+      : cur[wardrobeTab] === item.id;
 
-    const swatchColor = it.color !== undefined ? hex(it.color) : (it.slot === 'chain' ? '#f5c542' : (it.slot === 'cap' || it.slot === 'bandana' ? '#1f6e3d' : '#232730'));
-    const badge = it.print ? '<span class="tag">ПРИНТ</span>' : (it.cut === 'hoodie' || it.cut === 'jacket' || it.cut === 'varsity' || it.cut === 'cargo' || it.cut === 'track' || it.cut === 'shorts' || it.cut === 'baggy' ? '<span class="tag">3D</span>' : '');
-
-    let tryBtn = '';
-    if (wardrobeTab === 'acc') {
-      tryBtn = `<button class="try ${trying ? 'on' : ''}" data-act="try" data-id="${it.id}">${trying ? 'Снять' : 'Примерка'}</button>`;
+    let btnHtml = '';
+    if (isEquipped) {
+      btnHtml = wardrobeTab === 'acc'
+        ? `<button class="eq" data-act="toggle" data-id="${item.id}">Снять</button>`
+        : `<button class="eq" disabled>Надето</button>`;
+    } else if (isOwned) {
+      btnHtml = `<button data-act="equip" data-id="${item.id}">Надеть</button>`;
     } else {
-      tryBtn = trying
-        ? '<button class="try on" disabled>На тебе</button>'
-        : `<button class="try" data-act="try" data-id="${it.id}">Примерка</button>`;
+      btnHtml = `<button data-act="buy" data-id="${item.id}" ${money < item.price ? 'disabled' : ''}>Купить · $${item.price}</button>`;
     }
 
-    let mainBtn = '';
-    if (wardrobeTab === 'acc') {
-      if (owned) {
-        mainBtn = on
-          ? `<button data-act="unwear" data-id="${it.id}">Убрать</button>`
-          : `<button data-act="wear" data-id="${it.id}">Надеть</button>`;
-      } else {
-        mainBtn = `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
-      }
-    } else {
-      if (on) {
-        mainBtn = '<button disabled>Надето</button>';
-      } else if (owned) {
-        mainBtn = `<button data-act="wear" data-id="${it.id}">Надеть</button>`;
-      } else {
-        mainBtn = `<button data-act="buy" data-id="${it.id}" ${money < it.price ? 'disabled' : ''}>$${it.price}</button>`;
-      }
-    }
-
-    h += `<div class="crow ${trying ? 'previewing' : ''}">` +
-      `<div class="sw" style="background:${swatchColor}"></div>` +
-      `<div class="nm">${it.name}${badge}</div>` +
-      `<div class="btns">${tryBtn}${mainBtn}</div></div>`;
+    html += `<div class="citem">
+      <div style="cursor:pointer" data-act="preview" data-id="${item.id}">
+        <b>${item.name}</b> ${isPreviewing && !isEquipped ? '<span style="color:#68d8ff;font-size:11px">(примерка)</span>' : ''}
+        <br><small style="opacity:.75">${isOwned ? 'В гардеробе' : '$' + item.price}</small>
+      </div>
+      <div>${btnHtml}</div>
+    </div>`;
   }
-  cpanel.innerHTML = h + '<button class="exit" data-act="exit">Выйти из магазина</button>';
+
+  html += `<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+    <small style="opacity:.75">Клик по названию — примерка</small>
+    <button data-act="close" style="border:0;border-radius:9px;padding:8px 14px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer">Готово</button>
+  </div>`;
+  wardrobePanel.innerHTML = html;
 }
 
-cpanel.addEventListener('click', e => {
-  e.stopPropagation();
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.dataset.tab) { wardrobeTab = b.dataset.tab; return renderWardrobe(); }
-  if (b.dataset.act === 'exit') return closeWardrobe();
-
-  const allItems = [...CLOTHES.shirt, ...CLOTHES.pants, ...CLOTHES.acc];
-  const it = allItems.find(i => i.id === b.dataset.id); if (!it) return;
-  const isAcc = it.id.startsWith('acc_');
-
-  if (b.dataset.act === 'try') {
-    if (isAcc) {
-      const idx = previewOutfit.acc.indexOf(it.slot);
-      if (idx >= 0) previewOutfit.acc.splice(idx, 1);
-      else previewOutfit.acc.push(it.slot);
-    } else if (it.id.startsWith('shirt')) {
-      previewOutfit.shirt = it.id;
-    } else {
-      previewOutfit.pants = it.id;
-    }
-    applyOutfit(cj, previewOutfit);
-    return renderWardrobe();
-  }
-
-  if (b.dataset.act === 'buy') {
-    if (money < it.price) return;
-    money -= it.price; updateMoney(); wardrobe.owned[it.id] = true;
-  }
-
-  if (b.dataset.act === 'unwear' && isAcc) {
-    wardrobe.equipped.acc = wardrobe.equipped.acc.filter(s => s !== it.slot);
-    previewOutfit.acc = previewOutfit.acc.filter(s => s !== it.slot);
-    applyOutfit(cj, previewOutfit);
-    netOutfit();
-    return renderWardrobe();
-  }
-
-  if (isAcc) {
-    if (!wardrobe.equipped.acc.includes(it.slot)) wardrobe.equipped.acc.push(it.slot);
-    if (!previewOutfit.acc.includes(it.slot)) previewOutfit.acc.push(it.slot);
-  } else if (it.id.startsWith('shirt')) {
-    wardrobe.equipped.shirt = it.id;
-    previewOutfit.shirt = it.id;
-  } else {
-    wardrobe.equipped.pants = it.id;
-    previewOutfit.pants = it.id;
-  }
-
-  applyOutfit(cj, previewOutfit);
-  netOutfit();
-  renderWardrobe();
-});
-
 function openWardrobe() {
-  if (wardrobeOpen || cinematic || dialogueOpen) return;
-  wardrobeOpen = true; wardrobeArmed = false;
-  cinematic = true;
-  previewOutfit = cloneOutfit(wardrobe.equipped);
-  wardrobeSave = { third: player.thirdPerson, yaw: player.yaw, pitch: player.pitch, gun: inv.current };
-  if (document.pointerLockElement) document.exitPointerLock();
-  if (inv.current) equip(null);
+  if (wardrobeOpen || dialogueOpen || cinematic) return;
+  wardrobeOpen = true;
+  dialogueOpen = true;
+  prevThirdPerson = player.thirdPerson;
   setCameraMode(true);
-  player.yaw = player.modelYaw + Math.PI; player.pitch = 0;
+  previewYaw = player.modelYaw + Math.PI;
+  wardrobe.preview = {
+    shirt: wardrobe.equipped.shirt,
+    pants: wardrobe.equipped.pants,
+    acc: [...wardrobe.equipped.acc]
+  };
+  applyOutfit(cj, wardrobe.preview);
+  renderWardrobe();
+  wardrobePanel.style.display = 'block';
+  wardrobeHint.style.display = 'block';
   prompt.style.display = 'none';
-  renderWardrobe(); cpanel.style.display = 'block';
+  if (document.exitPointerLock) document.exitPointerLock();
 }
 
 function closeWardrobe() {
   if (!wardrobeOpen) return;
-  wardrobeOpen = false; cinematic = false; cpanel.style.display = 'none';
-  previewOutfit = null;
+  wardrobeOpen = false;
+  dialogueOpen = false;
+  wardrobe.preview = null;
   applyOutfit(cj, wardrobe.equipped);
-  setCameraMode(wardrobeSave.third); player.yaw = wardrobeSave.yaw; player.pitch = wardrobeSave.pitch;
-  if (wardrobeSave.gun) equip(wardrobeSave.gun);
+  wardrobePanel.style.display = 'none';
+  wardrobeHint.style.display = 'none';
+  setCameraMode(prevThirdPerson);
 }
 
-addEventListener('keydown', e => { if (wardrobeOpen && (e.code === 'Escape' || e.code === 'KeyE')) closeWardrobe(); });
-renderer.domElement.addEventListener('pointermove', e => {
-  if (wardrobeOpen && e.pointerType === 'mouse' && (e.buttons & 1)) {
-    player.yaw -= e.movementX * 0.006;
-    player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.004, -0.6, 0.5);
-  }
-});
-function updateWardrobe(dt) {
-  clothesMarker.rotation.y += dt * 0.8;
-  const d = Math.hypot(player.pos.x - CLOTHES_X, player.pos.z - CLOTHES_Z);
-  if (d > 2.6) wardrobeArmed = true;
-  else if (d < 1.0 && wardrobeArmed && !wardrobeOpen && !cinematic && !dialogueOpen) openWardrobe();
-}
-
-
-// =========================================================
-// 16. КЛАВИШИ В ДИАЛОГАХ (v18.2): Enter — основной ответ, Esc / 2 / N — второй вариант
-// =========================================================
-const keyStyle = document.createElement('style');
-keyStyle.textContent = `@media (pointer:fine){#nextLine::after,#cineButton::after{content:" [Enter]";font-weight:normal;font-size:11px;opacity:.65}#declineMission::after{content:" [Esc]";font-size:11px;opacity:.65}}`;
-document.head.appendChild(keyStyle);
-addEventListener('keydown', e => {
-  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (player.dead && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
-    e.preventDefault();
-    requestRespawn();
+wardrobePanel.addEventListener('click', e => {
+  const tabBtn = e.target.closest('[data-tab]');
+  if (tabBtn) {
+    wardrobeTab = tabBtn.dataset.tab;
+    renderWardrobe();
     return;
   }
-  const cineOn = cine.style.display === 'flex' || cine.style.display === 'block';
-  const dlgOn = dialogue.style.display === 'block';
-  if (!cineOn && !dlgOn) return;
-  const declineOn = dlgOn && declineBtn.style.display !== 'none';
-  let target = null;
-  if (e.code === 'Enter' || e.code === 'NumpadEnter' || (dlgOn && e.code === 'Digit1')) target = cineOn ? cineButton : nextBtn;
-  else if (declineOn && (e.code === 'Digit2' || e.code === 'KeyN' || e.code === 'Escape')) target = declineBtn;
-  if (!target) return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  target.click();
-  if (!dialogueOpen && !cinematic && !wardrobeOpen && matchMedia('(pointer:fine)').matches && wpanel.style.display !== 'block') {
-    try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {}
-  }
-}, true);
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const act = el.dataset.act;
+  const id = el.dataset.id;
+  if (act === 'close') { closeWardrobe(); return; }
 
-const _moveVec = new THREE.Vector3();
+  const item = CLOTHES_CATALOG[wardrobeTab].find(x => x.id === id);
+  if (!item) return;
+
+  if (act === 'preview') {
+    if (wardrobeTab === 'acc') {
+      const idx = wardrobe.preview.acc.indexOf(id);
+      if (idx >= 0) wardrobe.preview.acc.splice(idx, 1);
+      else wardrobe.preview.acc.push(id);
+    } else {
+      wardrobe.preview[wardrobeTab] = id;
+    }
+    applyOutfit(cj, wardrobe.preview);
+    renderWardrobe();
+    return;
+  }
+
+  if (act === 'buy' && money >= item.price) {
+    money -= item.price;
+    updateMoney();
+    wardrobe.owned[wardrobeTab].push(id);
+    act === 'buy' && (wardrobeTab === 'acc'
+      ? (!wardrobe.equipped.acc.includes(id) && wardrobe.equipped.acc.push(id))
+      : (wardrobe.equipped[wardrobeTab] = id));
+  } else if (act === 'equip') {
+    if (wardrobeTab === 'acc') {
+      if (!wardrobe.equipped.acc.includes(id)) wardrobe.equipped.acc.push(id);
+    } else {
+      wardrobe.equipped[wardrobeTab] = id;
+    }
+  } else if (act === 'toggle' && wardrobeTab === 'acc') {
+    wardrobe.equipped.acc = wardrobe.equipped.acc.filter(x => x !== id);
+  }
+
+  wardrobe.preview = {
+    shirt: wardrobe.equipped.shirt,
+    pants: wardrobe.equipped.pants,
+    acc: [...wardrobe.equipped.acc]
+  };
+  applyOutfit(cj, wardrobe.equipped);
+  saveWardrobeStorage();
+  broadcastOutfit();
+  renderWardrobe();
+});
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (wardrobeOpen) { dragPreview = true; dragStartX = e.clientX; }
+});
+addEventListener('pointermove', e => {
+  if (wardrobeOpen && dragPreview) {
+    previewYaw += (e.clientX - dragStartX) * 0.012;
+    dragStartX = e.clientX;
+  }
+});
+addEventListener('pointerup', () => { dragPreview = false; });
+
+function isNearWardrobe() {
+  return Math.hypot(player.pos.x - CLOTHES_X, player.pos.z - CLOTHES_Z) < 2.2;
+}
+
+wardrobeBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  if (wardrobeOpen) closeWardrobe();
+  else if (isNearWardrobe()) openWardrobe();
+  else gToast('Подойди к маркеру одежды у центрального перекрёстка', '#102b3cee');
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'KeyC' && !e.repeat) {
+    if (wardrobeOpen) closeWardrobe();
+    else if (!dialogueOpen && !cinematic && isNearWardrobe()) openWardrobe();
+    else if (!dialogueOpen && !cinematic) gToast('Подойди к маркеру одежды, чтобы переодеться', '#102b3cee');
+  }
+  if (e.code === 'Escape' && wardrobeOpen) closeWardrobe();
+});
+
+function updateWardrobe(dt) {
+  if (wardrobeMarker) wardrobeMarker.children[0].rotation.z += dt * 1.4;
+  if (!wardrobeOpen) return;
+  cj.rig.visible = true;
+  cj.rig.position.set(player.pos.x, 0, player.pos.z);
+  cj.rig.rotation.y = previewYaw;
+
+  const camDist = 2.55;
+  const cx = player.pos.x - Math.sin(player.yaw) * camDist;
+  const cz = player.pos.z - Math.cos(player.yaw) * camDist;
+  camera.position.lerp(new THREE.Vector3(cx, 1.42, cz), Math.min(1, dt * 10));
+  camera.lookAt(player.pos.x, 1.15, player.pos.z);
+}
+
+// =========================================================
+// 16. ЦИКЛ АНИМАЦИИ, ФИЗИКА ДВИЖЕНИЯ И ПРОВЕРКА ТРИГГЕРОВ
+// =========================================================
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
+const _move = new THREE.Vector3();
 const _pivot = new THREE.Vector3();
-const _lookTarget = new THREE.Vector3();
-const _npcLook = new THREE.Vector3();
+const _idealCam = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+
+function animateWater(elapsed) {
+  const pos = waterGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const bx = waterBasePos[i * 3];
+    const bz = waterBasePos[i * 3 + 2];
+    const wave = Math.sin(bx * 0.45 + elapsed * 2.1) * 0.08 + Math.cos(bz * 0.35 + elapsed * 1.6) * 0.06;
+    pos.setY(i, wave);
+  }
+  pos.needsUpdate = true;
+  surfFoam.position.x = WATER_EDGE_X + 0.55 + Math.sin(elapsed * 2.1) * 0.35;
+  surfFoam.material.opacity = 0.42 + Math.sin(elapsed * 2.1) * 0.16;
+}
 
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
+
+  animateWater(elapsed);
+  updateZoneHud();
+
+  let forwardInput = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - joyY;
+  let rightInput   = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joyX;
+  if (dialogueOpen || cinematic || player.dead) { forwardInput = 0; rightInput = 0; }
+
+  const isRunning = (keys['ShiftLeft'] || keys['ShiftRight']) && forwardInput > 0.2;
+  const moveSpeed = player.speed * (isRunning ? 1.55 : 1.0);
+
+  _forward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+  _right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  _move.copy(_forward).multiplyScalar(forwardInput).addScaledVector(_right, rightInput);
+
+  const moveLen = _move.length();
+  if (moveLen > 0.001) {
+    _move.normalize();
+    const nextX = THREE.MathUtils.clamp(player.pos.x + _move.x * moveSpeed * dt, -148.5, 148.5);
+    const nextZ = THREE.MathUtils.clamp(player.pos.z + _move.z * moveSpeed * dt, -148.5, 148.5);
+    if (!collidesAt(nextX, player.pos.z)) player.pos.x = nextX;
+    if (!collidesAt(player.pos.x, nextZ)) player.pos.z = nextZ;
+
+    const targetModelYaw = Math.atan2(-_move.x, -_move.z);
+    player.modelYaw = lerpAngle(player.modelYaw, targetModelYaw, Math.min(1, dt * 14));
+  } else if (!player.thirdPerson) {
+    player.modelYaw = player.yaw;
+  }
+
+  const playerFloorY = (player.pos.x < -65.5 && Math.abs(player.pos.z) < 3.1) ? 0.58 : 0;
 
   if (punchCooldown > 0) punchCooldown = Math.max(0, punchCooldown - dt);
   if (punchAnimTimer > 0) {
@@ -3313,166 +3834,144 @@ function animate() {
     }
   }
 
-  let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joyY;
-  let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyX;
-  _moveVec.set(s, 0, f);
-  if (_moveVec.length() > 1) _moveVec.normalize();
-  if (cinematic || dialogueOpen || player.dead) _moveVec.set(0, 0, 0);
-
-  _forward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  _right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-  const moveX = _forward.x * _moveVec.z + _right.x * _moveVec.x;
-  const moveZ = _forward.z * _moveVec.z + _right.z * _moveVec.x;
-  const moveSpeed = Math.hypot(moveX, moveZ);
-
-  const nextX = THREE.MathUtils.clamp(player.pos.x + moveX * player.speed * dt, -48.7, 48.7);
-  const nextZ = THREE.MathUtils.clamp(player.pos.z + moveZ * player.speed * dt, -48.7, 48.7);
-  if (!collidesAt(nextX, player.pos.z)) player.pos.x = nextX;
-  if (!collidesAt(player.pos.x, nextZ)) player.pos.z = nextZ;
-
-  if (!player.dead) cj.rig.position.set(player.pos.x, 0, player.pos.z);
-  if (player.thirdPerson) {
-    if (moveSpeed > 0.05) {
-      const targetYaw = Math.atan2(-moveX, -moveZ);
-      player.modelYaw = lerpAngle(player.modelYaw, targetYaw, Math.min(1, dt * 12));
-    }
-  } else {
-    player.modelYaw = player.yaw;
-  }
-  cj.rig.rotation.y = player.modelYaw;
-
-  const punchSwing = punchAnimTimer > 0 ? Math.sin((1 - punchAnimTimer / 0.28) * Math.PI) : 0;
-
-  if (player.dead) {
-    cj.rig.rotation.z = Math.PI * 0.48;
-    cj.rig.position.set(player.pos.x, 0.26, player.pos.z);
-  } else if (moveSpeed > 0.05) {
-    player.walkCycle += dt * 10.5 * moveSpeed;
-    const swing = Math.sin(player.walkCycle) * 0.65;
-    cj.leftLeg.rotation.x = swing;
-    cj.rightLeg.rotation.x = -swing;
-    cj.leftArm.rotation.x = -swing * 0.75;
-    cj.rightArm.rotation.x = swing * 0.75 - punchSwing * 1.35;
-    cj.rig.position.y = Math.abs(Math.cos(player.walkCycle)) * 0.05;
-    cj.upperBody.rotation.x = -0.06 - punchSwing * 0.14;
-  } else {
-    player.walkCycle = 0;
-    cj.leftLeg.rotation.x *= 0.8;
-    cj.rightLeg.rotation.x *= 0.8;
-    cj.leftArm.rotation.x *= 0.8;
-    cj.rightArm.rotation.x = cj.rightArm.rotation.x * 0.8 - punchSwing * 1.45;
-    cj.rig.position.y *= 0.8;
-    cj.upperBody.rotation.x = cj.upperBody.rotation.x * 0.8 - punchSwing * 0.14;
+  if (damageFlashT > 0) {
+    damageFlashT = Math.max(0, damageFlashT - dt);
+    damageFlashEl.style.opacity = String(damageFlashT / 0.25);
   }
 
   updatePedestrians(dt, elapsed);
   updateWeapons(dt);
 
-  if (!player.thirdPerson) {
-    camera.position.set(player.pos.x, 1.72 + punchSwing * 0.05, player.pos.z);
+  const punchProgress = punchAnimTimer > 0 ? Math.sin((1 - punchAnimTimer / 0.28) * Math.PI) : 0;
+
+  if (!player.dead && !wardrobeOpen) {
+    cj.rig.position.set(player.pos.x, playerFloorY, player.pos.z);
+    cj.rig.rotation.set(0, player.modelYaw, 0);
+  }
+
+  if (player.dead) {
+    cj.rig.position.set(player.pos.x, playerFloorY + 0.26, player.pos.z);
+    cj.rig.rotation.set(0, player.modelYaw, Math.PI * 0.48);
+  } else if (moveLen > 0.05) {
+    player.walkCycle += dt * (isRunning ? 14 : 9.5);
+    const swing = Math.sin(player.walkCycle) * (isRunning ? 0.72 : 0.48);
+    cj.leftLeg.rotation.x = swing;
+    cj.rightLeg.rotation.x = -swing;
+    cj.leftArm.rotation.x = -swing * 0.55 + punchProgress * -0.45;
+    if (!inv.current) cj.rightArm.rotation.x = swing * 0.55 + punchProgress * 1.85;
+    cj.rightArm.rotation.z = -punchProgress * 0.18;
+    cj.rig.position.y = playerFloorY + Math.abs(Math.cos(player.walkCycle)) * 0.035;
+    cj.upperBody.rotation.y = punchProgress * 0.42;
+    cj.upperBody.rotation.x = (isRunning ? -0.1 : -0.04) - punchProgress * 0.14;
+  } else {
+    cj.leftLeg.rotation.x *= 0.8;
+    cj.rightLeg.rotation.x *= 0.8;
+    cj.leftArm.rotation.x = cj.leftArm.rotation.x * 0.8 + punchProgress * -0.45;
+    if (!inv.current) cj.rightArm.rotation.x = cj.rightArm.rotation.x * 0.8 + punchProgress * 1.85;
+    cj.rightArm.rotation.z = -punchProgress * 0.18;
+    cj.rig.position.y = playerFloorY;
+    cj.upperBody.rotation.y = punchProgress * 0.42;
+    cj.upperBody.rotation.x = -punchProgress * 0.14;
+  }
+
+  if (wardrobeOpen) {
+    updateWardrobe(dt);
+  } else if (!player.thirdPerson) {
+    camera.position.set(player.pos.x, playerFloorY + 1.65, player.pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
-    camera.rotation.x = player.pitch - punchSwing * 0.04;
+    camera.rotation.x = player.pitch;
   } else {
-    _pivot.set(player.pos.x, 1.58, player.pos.z);
-    const maxDist = wardrobeOpen ? 2.7 : 3.7;
-    const horizDist = Math.cos(player.pitch * 0.75) * maxDist;
-    const vertOffset = Math.sin(-player.pitch * 0.75) * 2.1 + 0.55;
+    const camDistance = 3.6;
+    const pivotHeight = 1.52;
+    _pivot.set(player.pos.x, playerFloorY + pivotHeight, player.pos.z);
 
-    const dirX = Math.sin(player.yaw);
-    const dirZ = Math.cos(player.yaw);
+    const cosP = Math.cos(player.pitch);
+    const sinP = Math.sin(player.pitch);
+    _idealCam.set(
+      _pivot.x + Math.sin(player.yaw) * cosP * camDistance,
+      Math.max(playerFloorY + 0.45, _pivot.y - sinP * camDistance),
+      _pivot.z + Math.cos(player.yaw) * cosP * camDistance
+    );
 
-    let safeDist = horizDist;
-    for (let d = 0.5; d <= horizDist; d += 0.25) {
-      if (collidesAt(_pivot.x + dirX * d, _pivot.z + dirZ * d, 0.25) ||
-          Math.abs(_pivot.x + dirX * d) > 49.1 ||
-          Math.abs(_pivot.z + dirZ * d) > 49.1) {
-        safeDist = Math.max(0.6, d - 0.3);
-        break;
+    _rayDir.subVectors(_idealCam, _pivot);
+    const maxDist = _rayDir.length();
+    _rayDir.normalize();
+
+    let safeDist = maxDist;
+    for (let t = 0.35; t <= maxDist; t += 0.15) {
+      const tx = _pivot.x + _rayDir.x * t;
+      const ty = _pivot.y + _rayDir.y * t;
+      const tz = _pivot.z + _rayDir.z * t;
+      const candidates = queryColliders(tx, tz, 0.25);
+      for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
+        if (tx + 0.2 > c.minX && tx - 0.2 < c.maxX &&
+            tz + 0.2 > c.minZ && tz - 0.2 < c.maxZ &&
+            ty + 0.2 > c.minY && ty - 0.2 < c.maxY) {
+          safeDist = Math.max(0.55, t - 0.22);
+          break;
+        }
       }
+      if (safeDist < maxDist) break;
     }
 
-    camera.position.set(
-      _pivot.x + dirX * safeDist,
-      Math.max(0.55, _pivot.y + vertOffset),
-      _pivot.z + dirZ * safeDist
+    camera.position.copy(_pivot).addScaledVector(_rayDir, safeDist);
+    camera.lookAt(
+      player.pos.x - Math.sin(player.yaw) * 1.4,
+      playerFloorY + 1.45 + Math.sin(player.pitch) * 1.6,
+      player.pos.z - Math.cos(player.yaw) * 1.4
     );
-    _lookTarget.set(
-      player.pos.x - dirX * 2.2,
-      1.35 - Math.sin(player.pitch) * 1.4,
-      player.pos.z - dirZ * 2.2
-    );
-    camera.lookAt(_lookTarget);
-  }
-  if (damageFlashT > 0) {
-    damageFlashT -= dt;
-    if (damageFlashT <= 0) damageFlashEl.style.opacity = '0';
   }
   applyShake();
-  updateWardrobe(dt);
   netTick(dt);
 
-  const distCarl = Math.hypot(player.pos.x - npc.position.x, player.pos.z - npc.position.z);
-  const distClubNpc = Math.hypot(player.pos.x - clubManager.position.x, player.pos.z - clubManager.position.z);
-  const distShop = Math.hypot(player.pos.x - shopClerk.position.x, player.pos.z - shopClerk.position.z);
-  nearNPC = distCarl < 2.8;
-  nearClubNPC = distClubNpc < 2.8;
-  nearShop = distShop < 2.8;
-  nearTalk = (!nearNPC && !nearClubNPC && !nearShop && !dialogueOpen && !cinematic && !player.dead) ? findTalkPed() : null;
+  const carlLookYaw = Math.atan2(-(player.pos.x - npc.position.x), -(player.pos.z - npc.position.z));
+  npc.rotation.y += (carlLookYaw - npc.rotation.y) * Math.min(1, dt * 6);
+  const mgrLookYaw = Math.atan2(-(player.pos.x - clubManager.position.x), -(player.pos.z - clubManager.position.z));
+  clubManager.rotation.y += (mgrLookYaw - clubManager.rotation.y) * Math.min(1, dt * 6);
+  const clerkYaw = Math.atan2(-(player.pos.x - shopClerk.position.x), -(player.pos.z - shopClerk.position.z));
+  shopClerk.rotation.y += (clerkYaw - shopClerk.rotation.y) * Math.min(1, dt * 6);
 
-  if (!dialogueOpen && !cinematic && !player.dead) {
-    if (nearNPC) {
-      activeContact = 'carl';
-      prompt.style.display = 'block';
-      prompt.textContent = 'Нажми E / коснись, чтобы поговорить с Карлом';
-    } else if (nearClubNPC) {
-      activeContact = 'club';
-      prompt.style.display = 'block';
-      prompt.textContent = 'Нажми E / коснись, чтобы поговорить с управляющим';
-    } else if (nearShop) {
-      activeContact = 'shop';
-      prompt.style.display = 'block';
-      prompt.textContent = 'Нажми E / коснись — Ammu-Nation';
-    } else if (nearTalk) {
-      activeContact = 'ped';
-      prompt.style.display = 'block';
-      prompt.textContent = 'Нажми E / коснись — заговорить';
-    } else {
-      prompt.style.display = 'none';
-    }
-  } else {
-    prompt.style.display = 'none';
+  marker.rotation.z += dt * 1.2;
+  for (const m of [markerA, markerB, clubMarker]) {
+    if (m.visible) m.children[0].rotation.z += dt * 1.6;
+  }
+  clubLights.forEach((l, idx) => {
+    l.intensity = 2.1 + Math.sin(elapsed * 2.8 + idx * 1.4) * 0.45;
+  });
+
+  if (missionStage === 1 && Math.hypot(player.pos.x - pointA.x, player.pos.z - pointA.z) < 1.65) {
+    missionStage = 2; updateMissionHud();
+  }
+  if (missionStage === 2 && Math.hypot(player.pos.x - pointB.x, player.pos.z - pointB.z) < 1.65) {
+    missionStage = 3; updateMissionHud();
+  }
+  if (missionStage === 5 && Math.hypot(player.pos.x - clubCheckPoint.x, player.pos.z - clubCheckPoint.z) < 1.8) {
+    missionStage = 6; updateMissionHud();
   }
 
-  _npcLook.set(player.pos.x, 0, player.pos.z);
-  npc.lookAt(_npcLook);
-  clubManager.lookAt(_npcLook);
-  shopClerk.lookAt(_npcLook);
-
-  if (missionStage === 1 && Math.hypot(player.pos.x - pointA.x, player.pos.z - pointA.z) < 1.8) {
-    missionStage = 2;
-    updateMissionHud();
+  nearNPC = Math.hypot(player.pos.x - npc.position.x, player.pos.z - npc.position.z) < 2.9;
+  nearClubNPC = Math.hypot(player.pos.x - clubManager.position.x, player.pos.z - clubManager.position.z) < 2.9;
+  nearShop = Math.hypot(player.pos.x - shopClerk.position.x, player.pos.z - shopClerk.position.z) < 2.9;
+  nearTalk = (!nearNPC && !nearClubNPC && !nearShop && !wardrobeOpen && !dialogueOpen && !cinematic) ? findTalkPed() : null;
+  if (nearShop) {
+    activeContact = 'shop'; prompt.textContent = 'Нажми E / коснись: магазин оружия';
+  } else if (nearNPC) {
+    activeContact = 'carl'; prompt.textContent = 'Нажми E / коснись: поговорить с Карлом';
+  } else if (nearClubNPC) {
+    activeContact = 'club'; prompt.textContent = 'Нажми E / коснись: управляющий клуба';
+  } else if (nearTalk) {
+    activeContact = 'ped'; prompt.textContent = 'Нажми E / коснись: поговорить';
+  } else if (isNearWardrobe()) {
+    prompt.textContent = 'Нажми C / кнопку «Одежда»: примерочная';
   }
-  if (missionStage === 2 && Math.hypot(player.pos.x - pointB.x, player.pos.z - pointB.z) < 1.8) {
-    missionStage = 3;
-    updateMissionHud();
-  }
-  if (missionStage === 5 && Math.hypot(player.pos.x - clubCheckPoint.x, player.pos.z - clubCheckPoint.z) < 2.2) {
-    missionStage = 6;
-    updateMissionHud();
-  }
-
-  markerA.rotation.y += dt * 1.1;
-  markerB.rotation.y += dt * 1.1;
-  clubMarker.rotation.y += dt * 1.1;
-  for (let i = 0; i < clubLights.length; i++) {
-    clubLights[i].intensity = 2.0 + Math.sin(elapsed * 3.2 + i * 1.6) * 0.45;
-  }
+  prompt.style.display = (nearNPC || nearClubNPC || nearShop || nearTalk || isNearWardrobe()) && !dialogueOpen && !cinematic ? 'block' : 'none';
 
   renderer.render(scene, camera);
 }
-animate();
 
+animate();
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
