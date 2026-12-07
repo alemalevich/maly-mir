@@ -6,12 +6,15 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const MAX_PER_ROOM = 8;
-const INDEX = path.join(__dirname, 'public', 'index.html');
+// Ищем index.html и в public/, и рядом с server.js (на случай, если папка при загрузке не сохранилась)
+const CANDIDATES = [path.join(__dirname, 'public', 'index.html'), path.join(__dirname, 'index.html')];
+const INDEX = CANDIDATES.find(p => fs.existsSync(p)) || CANDIDATES[0];
+console.log('index.html:', INDEX, fs.existsSync(INDEX) ? '(найден)' : '(НЕ НАЙДЕН)');
 
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200); return res.end('ok'); }
   fs.readFile(INDEX, (err, data) => {
-    if (err) { res.writeHead(500); return res.end('index.html not found'); }
+    if (err) { res.writeHead(500); return res.end('index.html not found. Искал: ' + CANDIDATES.join(' | ')); }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(data);
   });
