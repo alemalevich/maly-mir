@@ -39,6 +39,19 @@ function sanitizeName(raw) {
   return clean || 'Игрок';
 }
 
+// ---- автомобиль: один экземпляр на комнату у клуба PULSE LOUNGE ----
+const CAR_SPAWN = { x: -25, z: 14, yaw: 0 };
+const roomCars = new Map();
+function getCar(name) {
+  if (!roomCars.has(name)) roomCars.set(name, { driver: null, x: CAR_SPAWN.x, z: CAR_SPAWN.z, yaw: CAR_SPAWN.yaw });
+  return roomCars.get(name);
+}
+function clampNum(v, lo, hi, fb = 0) {
+  v = Number(v);
+  if (!Number.isFinite(v)) return fb;
+  return Math.max(lo, Math.min(hi, v));
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
   if (urlPath === '/' || urlPath === '/index.html') {
@@ -60,6 +73,18 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 const rooms = new Map();
 let nextId = 1;
+
+function releaseCar(room, name, id, pose) {
+  const car = getCar(name);
+  if (car.driver !== id) return;
+  if (pose) {
+    car.x = clampNum(pose.x, -108, 108, car.x);
+    car.z = clampNum(pose.z, -108, 108, car.z);
+    car.yaw = clampNum(pose.yaw, -1000, 1000, car.yaw);
+  }
+  car.driver = null;
+  broadcast(room, { t: 'car', a: 'exit', id, x: car.x, z: car.z, yaw: car.yaw });
+}
 
 function getRoom(name) {
   if (!rooms.has(name)) rooms.set(name, new Map());
@@ -136,6 +161,7 @@ wss.on('connection', (ws) => {
         name,
         hp: playerState.hp,
         spawn: sp,
+        car: getCar(roomName),
         players: playersList
       }));
 
@@ -155,6 +181,33 @@ wss.on('connection', (ws) => {
 
     if (!currentRoom || !currentRoom.has(id)) return;
     const me = currentRoom.get(id);
+
+    if (m.t === 'car') {
+      const car = getCar(roomName);
+      if (m.a === 'enter') {
+        if (me.dead) return;
+        if (car.driver && currentRoom.has(car.driver)) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (Math.hypot(me.x - car.x, me.z - car.z) > 6.5) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        car.driver = id;
+        broadcast(currentRoom, { t: 'car', a: 'enter', id, x: car.x, z: car.z, yaw: car.yaw });
+      } else if (m.a === 'exit') {
+        releaseCar(currentRoom, roomName, id, m);
+      }
+      return;
+    }
+
+    if (m.t === 'cs') {
+      const car = getCar(roomName);
+      if (car.driver !== id || me.dead) return;
+      car.x = clampNum(m.x, -108, 108, car.x);
+      car.z = clampNum(m.z, -108, 108, car.z);
+      car.yaw = clampNum(m.y, -1000, 1000, car.yaw);
+      broadcast(currentRoom, {
+        t: 'cs', id, x: car.x, z: car.z, y: car.yaw,
+        v: clampNum(m.v, -40, 40), st: clampNum(m.st, -1, 1)
+      }, id);
+      return;
+    }
 
     if (m.t === 'nick') {
       me.name = sanitizeName(m.name);
@@ -237,6 +290,7 @@ wss.on('connection', (ws) => {
 
       target.hp = Math.max(0, target.hp - dmg);
       if (target.hp === 0) target.dead = true;
+      if (target.dead) releaseCar(currentRoom, roomName, target.id, null);
 
       broadcast(currentRoom, {
         t: 'hp',
@@ -271,9 +325,10 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     if (!currentRoom) return;
+    releaseCar(currentRoom, roomName, id, null);
     currentRoom.delete(id);
     broadcast(currentRoom, { t: 'leave', id });
-    if (currentRoom.size === 0) rooms.delete(roomName);
+    if (currentRoom.size === 0) { rooms.delete(roomName); roomCars.delete(roomName); }
   });
 });
 
