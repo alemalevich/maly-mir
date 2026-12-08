@@ -230,8 +230,9 @@ function makeFacadeTexture(baseHex, trimHex, winLitHex, winDarkHex, cols = 4, ro
   return tex;
 }
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), mat(0x63a356, 0.95));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat(0x63a356, 0.95));
 ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.01;
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -255,17 +256,19 @@ function box(x, y, z, sx, sy, sz, color, collide = true, roughness = 0.85) {
   return m;
 }
 
-box(0, 1, -50, 100, 2, 0.5, 0xc5b38b);
-box(0, 1,  50, 100, 2, 0.5, 0xc5b38b);
-box(-50, 1, 0, 0.5, 2, 100, 0xc5b38b);
-box( 50, 1, 0, 0.5, 2, 100, 0xc5b38b);
+// Периметр увеличенной карты (220x220, границы ±110)
+box(0, 1.2, -110, 220, 2.4, 0.6, 0x8f877d);
+box(0, 1.2,  110, 220, 2.4, 0.6, 0x8f877d);
+box(-110, 1.2, 0, 0.6, 2.4, 220, 0x8f877d);
+box( 110, 1.2, 0, 0.6, 2.4, 220, 0x8f877d);
 
 // =========================================================
-// 1. ДОРОГИ, ПЕРЕКРЁСТКИ И СЕГМЕНТИРОВАННЫЕ ТРОТУАРЫ
+// 1. ДОРОГИ, ПЕРЕКРЁСТКИ И СЕГМЕНТИРОВАННЫЕ ТРОТУАРЫ (220x220)
 // =========================================================
 const asphalt = mat(0x2f3338, 0.92);
 const sidewalk = mat(0xb9b5aa, 0.9);
 const lineMat = mat(0xe4d6a5, 0.7);
+const whiteLineMat = mat(0xeef2f5, 0.65);
 const curbMat = mat(0x777b7b, 0.85);
 
 function road(x, z, w, d) {
@@ -287,18 +290,24 @@ function curb(x, z, w, d) {
   scene.add(c);
 }
 
-road(0, 0, 9, 99.5);
-road(0, 0, 99.5, 9);
-road(-25, 0, 6, 99.5);
-road( 25, 0, 6, 99.5);
-road(0, -25, 99.5, 6);
-road(0,  25, 99.5, 6);
+const MAP_SPAN = 219.4;
+// Главные проспекты (ширина 9) и районные улицы (ширина 6)
+road(0, 0, 9, MAP_SPAN);
+road(0, 0, MAP_SPAN, 9);
+for (const lane of [-85, -55, -25, 25, 55, 85]) {
+  road(lane, 0, 6, MAP_SPAN);
+  road(0, lane, MAP_SPAN, 6);
+}
 
 const roadSegments = [
-  [-49.75, -28.0],
-  [-22.0,  -4.5],
-  [  4.5,  22.0],
-  [ 28.0,  49.75]
+  [-109.7, -88.08],
+  [-81.92, -58.08],
+  [-51.92, -28.08],
+  [-21.92,  -4.58],
+  [  4.58,  21.92],
+  [ 28.08,  51.92],
+  [ 58.08,  81.92],
+  [ 88.08, 109.7]
 ];
 
 for (const [a, b] of roadSegments) {
@@ -313,7 +322,7 @@ for (const [a, b] of roadSegments) {
     curb(mid, s * 4.58, len, 0.16);
   }
 
-  for (const lane of [-25, 25]) {
+  for (const lane of [-85, -55, -25, 25, 55, 85]) {
     for (const s of [-1, 1]) {
       pavement(lane + s * 3.85, mid, 1.5, len);
       curb(lane + s * 3.08, mid, 0.16, len);
@@ -325,9 +334,13 @@ for (const [a, b] of roadSegments) {
 }
 
 function isIntersection(pos) {
-  return Math.abs(pos) < 5.5 || Math.abs(Math.abs(pos) - 25) < 4.0;
+  if (Math.abs(pos) < 5.5) return true;
+  for (const lane of [25, 55, 85]) {
+    if (Math.abs(Math.abs(pos) - lane) < 4.0) return true;
+  }
+  return false;
 }
-for (let q = -46; q <= 46; q += 5.5) {
+for (let q = -106; q <= 106; q += 5.5) {
   if (isIntersection(q)) continue;
   const v1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.02, 2.5), lineMat);
   v1.position.set(0, 0.045, q);
@@ -337,7 +350,7 @@ for (let q = -46; q <= 46; q += 5.5) {
   v2.position.set(q, 0.045, 0);
   scene.add(v2);
 
-  for (const lane of [-25, 25]) {
+  for (const lane of [-85, -55, -25, 25, 55, 85]) {
     const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 2.4), lineMat);
     s1.position.set(lane, 0.045, q);
     scene.add(s1);
@@ -345,6 +358,30 @@ for (let q = -46; q <= 46; q += 5.5) {
     const s2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.11), lineMat);
     s2.position.set(q, 0.045, lane);
     scene.add(s2);
+  }
+}
+
+// Пешеходные переходы ("зебра") на центральных и районных перекрёстках
+for (const cx of [-55, -25, 0, 25, 55]) {
+  for (const cz of [-55, -25, 0, 25, 55]) {
+    const hw = cx === 0 ? 4.5 : 3.0;
+    const hd = cz === 0 ? 4.5 : 3.0;
+    for (let s = -hw + 0.6; s <= hw - 0.6; s += 1.1) {
+      const z1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.018, 1.6), whiteLineMat);
+      z1.position.set(cx + s, 0.044, cz + hd + 1.0);
+      scene.add(z1);
+      const z2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.018, 1.6), whiteLineMat);
+      z2.position.set(cx + s, 0.044, cz - hd - 1.0);
+      scene.add(z2);
+    }
+    for (let s = -hd + 0.6; s <= hd - 0.6; s += 1.1) {
+      const z3 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.018, 0.55), whiteLineMat);
+      z3.position.set(cx + hw + 1.0, 0.044, cz + s);
+      scene.add(z3);
+      const z4 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.018, 0.55), whiteLineMat);
+      z4.position.set(cx - hw - 1.0, 0.044, cz + s);
+      scene.add(z4);
+    }
   }
 }
 
@@ -1185,31 +1222,30 @@ for (const [x, z, color, emiss] of [
 }
 
 // =========================================================
-// 7. ПЕРИФЕРИЙНАЯ ЗАСТРОЙКА ПО КВАРТАЛАМ
+// 7. ДЕТАЛЬНЫЕ РАЙОНЫ ГОРОДА (220x220):
+//    - Центр (старый район: дома, клуб, магазины)
+//    - Север / Северо-Восток: Даунтаун (небоскрёбы, офисы, площади)
+//    - Северо-Запад: Центральный городской парк и набережная пруда
+//    - Юго-Запад: Жилой пригород и коттеджный квартал (Grove Hills)
+//    - Юго-Восток: Промзона, склады, ангары, стройка и автосервис
+//    - Юг: Пляж Санта-Мария, набережная, пирс и колесо/маяк
 // =========================================================
-const buildingConfigs = [
-  [-39.0, -39.0, 12.4, 12.4, 7.2, 0x81766d, '#81766d', '#4f4640', 'S'],
-  [-13.5, -39.5, 11.4, 12.2, 6.4, 0x9a7660, '#9a7660', '#5c4537', 'S'],
-  [ 13.5, -39.5, 11.4, 12.2, 8.4, 0x777d86, '#777d86', '#464b52', 'S'],
-  [ 39.0, -39.0, 12.4, 12.4, 6.8, 0x9b8067, '#9b8067', '#5c4b3b', 'S'],
 
-  [-39.5, -13.5, 12.2, 11.4, 6.4, 0x777b83, '#777b83', '#45484f', 'E'],
-  [ 39.5, -13.5, 12.2, 11.4, 8.4, 0x8c7068, '#8c7068', '#52403b', 'W'],
-  [ 39.5,  13.5, 12.2, 11.4, 7.4, 0x7f858d, '#7f858d', '#494e54', 'W'],
-
-  [-39.0,  39.0, 12.4, 12.4, 7.2, 0x8b8178, '#8b8178', '#524b45', 'N'],
-  [-13.5,  39.5, 11.4, 12.2, 6.4, 0x9a806d, '#9a806d', '#5c4b3f', 'N'],
-  [ 13.5,  39.5, 11.4, 12.2, 6.8, 0x82766c, '#82766c', '#4d453f', 'N'],
-  [ 39.0,  39.0, 12.4, 12.4, 8.4, 0x747c82, '#747c82', '#42474b', 'N']
-];
-
-for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
+function buildCityBlockBuilding(x, z, w, d, h, hexBase, hexTrim, face, opts = {}) {
   const bGroup = new THREE.Group();
   bGroup.position.set(x, 0, z);
   scene.add(bGroup);
 
-  const facadeTex = makeFacadeTexture(hexBase, hexTrim, '#ffe8a3', '#293442', 4, 3);
-  const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.78 });
+  const cols = opts.cols || Math.max(3, Math.round(w / 2.8));
+  const rows = opts.rows || Math.max(2, Math.round(h / 2.2));
+  const winLit = opts.glass ? '#9fe3ff' : '#ffe8a3';
+  const winDark = opts.glass ? '#244a63' : '#293442';
+  const facadeTex = makeFacadeTexture(hexBase, hexTrim, winLit, winDark, cols, rows);
+  const facadeMat = new THREE.MeshStandardMaterial({
+    map: facadeTex,
+    roughness: opts.glass ? 0.25 : 0.78,
+    metalness: opts.glass ? 0.45 : 0.05
+  });
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), mat(0x3c3836, 0.9));
   base.position.y = 0.225;
@@ -1234,10 +1270,26 @@ for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
   parapet.castShadow = true;
   bGroup.add(parapet);
 
-  const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 1.1, d * 0.34), mat(0x635d58, 0.85));
-  penthouse.position.set(-w * 0.16, 0.45 + h + 0.95, -d * 0.14);
-  penthouse.castShadow = true;
-  bGroup.add(penthouse);
+  if (opts.tier) {
+    const tierH = h * 0.35;
+    const tier = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, tierH, d * 0.68), facadeMat);
+    tier.position.y = 0.45 + h + tierH / 2 + 0.2;
+    tier.castShadow = true;
+    bGroup.add(tier);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 4.2, 8), mat(0xcfd6de, 0.3, 0.7));
+    spire.position.y = 0.45 + h + tierH + 2.2;
+    bGroup.add(spire);
+  } else {
+    const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 1.1, d * 0.34), mat(0x635d58, 0.85));
+    penthouse.position.set(-w * 0.16, 0.45 + h + 0.95, -d * 0.14);
+    penthouse.castShadow = true;
+    bGroup.add(penthouse);
+
+    // Вентиляционные блоки на крыше
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.9), mat(0x8e969e, 0.5, 0.4));
+    ac.position.set(w * 0.22, 0.45 + h + 0.72, d * 0.18);
+    bGroup.add(ac);
+  }
 
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 1.15), mat(0x2d323b, 0.6));
   if (face === 'S') canopy.position.set(0, 2.35, d / 2 + 0.55);
@@ -1254,6 +1306,487 @@ for (const [x, z, w, d, h, c, hexBase, hexTrim, face] of buildingConfigs) {
   bGroup.add(canopy);
 }
 
+// --- 7.1. Внутренние кварталы центра (вокруг главного перекрёстка) ---
+const centerBuildings = [
+  [-39.0, -39.0, 12.4, 12.4, 7.2, '#81766d', '#4f4640', 'S', {}],
+  [-13.5, -39.5, 11.4, 12.2, 6.4, '#9a7660', '#5c4537', 'S', {}],
+  [ 13.5, -39.5, 11.4, 12.2, 8.4, '#777d86', '#464b52', 'S', {}],
+  [ 39.0, -39.0, 12.4, 12.4, 6.8, '#9b8067', '#5c4b3b', 'S', {}],
+  [-39.5, -13.5, 12.2, 11.4, 6.4, '#777b83', '#45484f', 'E', {}],
+  [ 39.5, -13.5, 12.2, 11.4, 8.4, '#8c7068', '#52403b', 'W', {}],
+  [ 39.5,  13.5, 12.2, 11.4, 7.4, '#7f858d', '#494e54', 'W', {}],
+  [-39.0,  39.0, 12.4, 12.4, 7.2, '#8b8178', '#524b45', 'N', {}],
+  [-13.5,  39.5, 11.4, 12.2, 6.4, '#9a806d', '#5c4b3f', 'N', {}],
+  [ 13.5,  39.5, 11.4, 12.2, 6.8, '#82766c', '#4d453f', 'N', {}],
+  [ 39.0,  39.0, 12.4, 12.4, 8.4, '#747c82', '#42474b', 'N', {}]
+];
+for (const [x, z, w, d, h, hb, ht, f, o] of centerBuildings) {
+  buildCityBlockBuilding(x, z, w, d, h, hb, ht, f, o);
+}
+
+// --- 7.2. РАЙОН «ДАУНТАУН» (Север и Северо-Восток: z <= -58, x >= -22) ---
+const downtownBuildings = [
+  [-13.5, -70.0, 13.0, 13.0, 18.5, '#3b5875', '#1f3245', 'S', { glass: true, tier: true, rows: 7 }],
+  [ 13.5, -70.0, 13.0, 13.0, 24.0, '#2e4963', '#182838', 'S', { glass: true, tier: true, rows: 9 }],
+  [ 40.0, -70.0, 14.5, 14.5, 29.0, '#46647d', '#243747', 'W', { glass: true, tier: true, rows: 10 }],
+  [ 70.0, -70.0, 14.5, 14.5, 21.0, '#5a6875', '#2f3840', 'S', { glass: true, rows: 8 }],
+  [ 98.0, -70.0, 13.0, 14.0, 16.5, '#6d757d', '#3a4047', 'W', { glass: true, rows: 6 }],
+
+  [-13.5, -98.0, 13.0, 13.0, 22.0, '#4a607a', '#243345', 'S', { glass: true, tier: true, rows: 8 }],
+  [ 13.5, -98.0, 14.0, 13.0, 32.0, '#2a4159', '#142230', 'S', { glass: true, tier: true, rows: 11 }],
+  [ 40.0, -98.0, 14.5, 13.5, 26.0, '#3e5770', '#1d2d3d', 'S', { glass: true, tier: true, rows: 9 }],
+  [ 70.0, -98.0, 14.5, 13.5, 19.0, '#5d6b78', '#303942', 'S', { glass: true, rows: 7 }],
+  [ 98.0, -98.0, 13.0, 13.5, 15.0, '#787e85', '#41464d', 'W', { rows: 6 }],
+
+  [ 70.0, -40.0, 14.5, 14.5, 17.5, '#4c657d', '#263645', 'W', { glass: true, rows: 7 }],
+  [ 98.0, -40.0, 13.0, 14.5, 14.0, '#7c7670', '#45403b', 'W', { rows: 5 }],
+  [ 70.0, -13.5, 14.5, 13.0, 15.5, '#586c80', '#2b3845', 'W', { glass: true, rows: 6 }],
+  [ 98.0, -13.5, 13.0, 13.0, 12.5, '#8a7a6b', '#4d4238', 'W', { rows: 5 }]
+];
+for (const [x, z, w, d, h, hb, ht, f, o] of downtownBuildings) {
+  buildCityBlockBuilding(x, z, w, d, h, hb, ht, f, o);
+}
+
+// Площадь с фонтаном в Даунтауне (x = 40, z = -70 смещена на x = 70, z = -13.5? Сделаем площадь в блоке x=40, z=-13.5? Там дом. Сделаем площадь на x=70, z=13.5)
+function buildCityPlaza(cx, cz) {
+  const tile = new THREE.Mesh(new THREE.BoxGeometry(19, 0.08, 19), mat(0xc7c1b5, 0.85));
+  tile.position.set(cx, 0.06, cz);
+  tile.receiveShadow = true;
+  scene.add(tile);
+
+  // Фонтан в центре площади
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.65, 20), mat(0x8c8780, 0.8));
+  basin.position.set(cx, 0.35, cz);
+  basin.castShadow = true;
+  basin.receiveShadow = true;
+  scene.add(basin);
+  addCollider(cx, 0.35, cz, 6.4, 0.7, 6.4);
+
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 0.52, 20), mat(0x2d8bb8, 0.2, 0.3));
+  water.position.set(cx, 0.44, cz);
+  scene.add(water);
+
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.8, 12), mat(0x9e9890, 0.75));
+  pillar.position.set(cx, 1.1, cz);
+  pillar.castShadow = true;
+  scene.add(pillar);
+
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 0.6, 0.32, 16), mat(0x8c8780, 0.8));
+  bowl.position.set(cx, 1.85, cz);
+  scene.add(bowl);
+
+  const jet = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 10), mat(0x9ce2ff, 0.15));
+  jet.position.set(cx, 2.55, cz);
+  scene.add(jet);
+}
+buildCityPlaza(70.0, 13.5);
+
+// --- 7.3. РАЙОН «ЦЕНТРАЛЬНЫЙ ПАРК» (Северо-Запад: x in [-105..-28], z in [-105..-58]) ---
+function buildParkDistrict() {
+  // Парковые лужайки внутри кварталов (не перекрывают асфальт дорог на -85 и -55)
+  for (const [lx, lz, lw, ld] of [
+    [-96.5, -96.5, 15.0, 15.0],
+    [-70.0, -96.5, 24.0, 15.0],
+    [-41.5, -96.5, 24.0, 15.0],
+    [-96.5, -70.0, 15.0, 24.0],
+    [-70.0, -70.0, 24.0, 24.0],
+    [-41.5, -70.0, 24.0, 24.0]
+  ]) {
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.05, ld), mat(0x4e9445, 0.95));
+    lawn.position.set(lx, 0.025, lz);
+    lawn.receiveShadow = true;
+    scene.add(lawn);
+  }
+
+  // Песчано-гравийные аллеи парка внутри кварталов (выше газона, не перекрывают дороги)
+  const pathMat = mat(0xd4c39d, 0.9);
+  for (const [px, pz, pw, pd] of [
+    [-70.0, -72.0, 22.0, 2.2],
+    [-68.0, -82.0, 2.2, 22.0],
+    [-41.5, -96.0, 20.0, 2.2],
+    [-96.5, -70.0, 2.2, 20.0]
+  ]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), pathMat);
+    p.position.set(px, 0.065, pz);
+    p.receiveShadow = true;
+    scene.add(p);
+  }
+
+  // Пруд в парке с мостиком
+  const pond = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 0.08, 28), mat(0x287ea8, 0.22, 0.25));
+  pond.position.set(-68, 0.09, -72);
+  scene.add(pond);
+
+  const pondRim = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.32, 8, 32), mat(0x7d7972, 0.88));
+  pondRim.rotation.x = -Math.PI / 2;
+  pondRim.position.set(-68, 0.12, -72);
+  scene.add(pondRim);
+
+  // Деревянный мостик через пруд
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 20.5), mat(0x7a5233, 0.85));
+  bridge.position.set(-68, 0.24, -72);
+  bridge.castShadow = true;
+  bridge.receiveShadow = true;
+  scene.add(bridge);
+  for (const rx of [-69.2, -66.8]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 20.5), mat(0x5e3d24, 0.85));
+    rail.position.set(rx, 0.68, -72);
+    scene.add(rail);
+  }
+
+  // Беседка (ротонда) в северной части парка
+  const gx = -68, gz = -96;
+  const gBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.3, 16), mat(0xded8cc, 0.8));
+  gBase.position.set(gx, 0.15, gz);
+  scene.add(gBase);
+  for (let a = 0; a < 8; a++) {
+    const ang = (a / 8) * Math.PI * 2;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.8, 8), mat(0xf2ede4, 0.75));
+    col.position.set(gx + Math.cos(ang) * 2.7, 1.6, gz + Math.sin(ang) * 2.7);
+    col.castShadow = true;
+    scene.add(col);
+  }
+  const gRoof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.6, 16), mat(0x3a6b4c, 0.8));
+  gRoof.position.set(gx, 3.7, gz);
+  gRoof.castShadow = true;
+  scene.add(gRoof);
+
+  // Баскетбольная площадка в парке (x = -40, z = -96)
+  const court = new THREE.Mesh(new THREE.BoxGeometry(13, 0.08, 9), mat(0x3b6998, 0.85));
+  court.position.set(-40, 0.04, -96);
+  court.receiveShadow = true;
+  scene.add(court);
+  for (const sx of [-46.0, -34.0]) {
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.1, 0.16), mat(0x26292e, 0.6));
+    pole.position.set(sx, 1.55, -96);
+    scene.add(pole);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 1.3), mat(0xffffff, 0.5));
+    board.position.set(sx + (sx < -40 ? 0.25 : -0.25), 2.85, -96);
+    scene.add(board);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 16), mat(0xe65c2e, 0.5));
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.set(sx + (sx < -40 ? 0.58 : -0.58), 2.55, -96);
+    scene.add(hoop);
+  }
+}
+buildParkDistrict();
+
+// --- 7.4. РАЙОН «ЖИЛОЙ ПРИГОРОД GROVE HILLS» (Запад и Юго-Запад) ---
+const suburbHouses = [
+  [-70.0, -40.0, 4.2, 3.8, 3.0, 0xd98a6c, 0x5c3d2e, 'E'],
+  [-96.0, -40.0, 4.4, 4.0, 3.2, 0xe3c578, 0x614b38, 'E'],
+  [-70.0, -13.5, 4.0, 3.8, 2.8, 0x89a8c9, 0x3b4b5e, 'E'],
+  [-96.0, -13.5, 4.6, 4.0, 3.4, 0xc9899e, 0x573742, 'S'],
+  [-70.0,  13.5, 4.2, 4.0, 3.0, 0x95b884, 0x435739, 'E'],
+  [-96.0,  13.5, 4.4, 3.8, 2.9, 0xdba36b, 0x5e4128, 'S'],
+  [-70.0,  40.0, 4.2, 3.8, 3.1, 0x87a6b8, 0x3a4a54, 'N'],
+  [-96.0,  40.0, 4.5, 4.0, 3.3, 0xd47d6a, 0x59342c, 'E'],
+  [-70.0,  68.0, 4.2, 3.8, 2.9, 0xcab47d, 0x574c33, 'N'],
+  [-96.0,  68.0, 4.4, 4.0, 3.2, 0x89b098, 0x3b5244, 'E'],
+  [-40.0,  68.0, 4.2, 3.8, 3.0, 0xd6967a, 0x5c3e31, 'N'],
+  [-13.5,  68.0, 4.0, 3.8, 2.8, 0x93a8c7, 0x3d4859, 'N']
+];
+for (const [hx, hz, hw, hd, hh, wc, rc, ds] of suburbHouses) {
+  buildDetailedHouse(hx, hz, hw, hd, hh, wc, rc, ds);
+  // Деревянный заборчик вокруг участка
+  const fenceMat = mat(0x9c7b56, 0.88);
+  const fw = hw + 3.4, fd = hd + 3.4;
+  for (const [fx, fz, sx, sz] of [
+    [hx, hz - fd / 2, fw, 0.14],
+    [hx - fw / 2, hz, 0.14, fd],
+    [hx + fw / 2, hz, 0.14, fd]
+  ]) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.85, sz), fenceMat);
+    f.position.set(fx, 0.425, fz);
+    f.castShadow = true;
+    scene.add(f);
+    addCollider(fx, 0.425, fz, sx, 0.85, sz);
+  }
+}
+
+// --- 7.5. РАЙОН «ПРОМЗОНА И СКЛАДЫ» (Восток и Юго-Восток: x >= 30, z >= 30) ---
+function buildWarehouse(x, z, w, d, h, wallHex, roofHex) {
+  const wg = new THREE.Group();
+  wg.position.set(x, 0, z);
+  scene.add(wg);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(wallHex, 0.82, 0.25));
+  body.position.y = h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  wg.add(body);
+  addCollider(x, h / 2, z, w, h, d);
+
+  // Полукруглый или двускатный ангарный свод
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.5, w * 0.5, d, 14, 1, false, 0, Math.PI), mat(roofHex, 0.7, 0.35));
+  roof.rotation.z = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.position.y = h;
+  roof.castShadow = true;
+  wg.add(roof);
+
+  // Роллетные ворота склада
+  const gate = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, h * 0.68, 0.16), mat(0xd49b35, 0.6, 0.3));
+  gate.position.set(0, h * 0.34, d / 2 + 0.06);
+  wg.add(gate);
+}
+
+buildWarehouse(70.0, 40.0, 14.0, 12.0, 5.2, 0x5c6670, 0x3b4248);
+buildWarehouse(98.0, 40.0, 13.0, 12.0, 5.6, 0x6b5c52, 0x453b34);
+buildWarehouse(70.0, 68.0, 14.5, 13.0, 6.0, 0x4f5d66, 0x323b42);
+buildWarehouse(98.0, 68.0, 13.0, 13.0, 5.4, 0x666a6e, 0x3f4245);
+buildWarehouse(40.0, 68.0, 13.5, 12.0, 5.0, 0x736356, 0x4a3f36);
+
+// Грузовые контейнеры, бочки и штабеля в промзоне
+const containerColors = [0xb83b2b, 0x295f8a, 0x2f754c, 0xc78928, 0x4d5661];
+const containerSpots = [
+  [94.0,  11.0, 0], [94.0,  14.2, 0], [99.0,  12.5, Math.PI / 2],
+  [36.5,  36.0, 0], [40.0,  36.0, 0], [42.0,  44.5, Math.PI / 2],
+  [64.0,  77.5, Math.PI / 2], [75.0,  77.5, Math.PI / 2], [96.5,  77.5, Math.PI / 2]
+];
+containerSpots.forEach(([cx, cz, rot], idx) => {
+  const cw = rot === 0 ? 2.5 : 6.0;
+  const cd = rot === 0 ? 6.0 : 2.5;
+  const cont = new THREE.Mesh(new THREE.BoxGeometry(cw, 2.6, cd), mat(containerColors[idx % containerColors.length], 0.65, 0.35));
+  cont.position.set(cx, 1.3, cz);
+  cont.castShadow = true;
+  cont.receiveShadow = true;
+  scene.add(cont);
+  addCollider(cx, 1.3, cz, cw, 2.6, cd);
+});
+
+// --- 7.6. РАЙОН «ПЛЯЖ И НАБЕРЕЖНАЯ САНТА-МАРИЯ» (Юг: z >= 88) ---
+function buildBeachDistrict() {
+  // Песчаный пляж вдоль всей южной части карты
+  const sand = new THREE.Mesh(new THREE.BoxGeometry(218, 0.06, 20.5), mat(0xe8d29c, 0.94));
+  sand.position.set(0, 0.035, 99.0);
+  sand.receiveShadow = true;
+  scene.add(sand);
+
+  // Морская полоса у самого южного края
+  const sea = new THREE.Mesh(new THREE.BoxGeometry(218, 0.06, 7.5), mat(0x1f85b5, 0.2, 0.3));
+  sea.position.set(0, 0.055, 105.8);
+  scene.add(sea);
+
+  // Деревянный пирс, уходящий в воду
+  const pier = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.28, 18.0), mat(0x7a5436, 0.86));
+  pier.position.set(0, 0.22, 100.5);
+  pier.castShadow = true;
+  pier.receiveShadow = true;
+  scene.add(pier);
+  for (const px of [-3.0, 3.0]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 18.0), mat(0x5c3e26, 0.86));
+    rail.position.set(px, 0.68, 100.5);
+    scene.add(rail);
+  }
+
+  // Пляжные зонтики, шезлонги и спасательная вышка
+  const umbrellaColors = [0xe64c3c, 0xf1c40f, 0x3498db, 0x2ecc71, 0x9b59b6];
+  for (let i = 0; i < 12; i++) {
+    const ux = -92 + i * 16.5;
+    if (Math.abs(ux) < 8) continue;
+    const uz = 94.5 + (i % 2) * 2.4;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), mat(0xeeeeee, 0.6));
+    pole.position.set(ux, 1.1, uz);
+    scene.add(pole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.65, 10), mat(umbrellaColors[i % umbrellaColors.length], 0.75));
+    canopy.position.set(ux, 2.2, uz);
+    canopy.castShadow = true;
+    scene.add(canopy);
+    const lounger = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 1.75), mat(0xf7f5f0, 0.8));
+    lounger.position.set(ux + 0.85, 0.14, uz + 0.3);
+    scene.add(lounger);
+  }
+
+  // Спасательная вышка на пляже
+  const lx = 28.0, lz = 95.0;
+  for (const dx of [-1.0, 1.0]) {
+    for (const dz of [-1.0, 1.0]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), mat(0xd9d4c7, 0.8));
+      leg.position.set(lx + dx, 1.2, lz + dz);
+      scene.add(leg);
+    }
+  }
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.4), mat(0x3b8ec2, 0.75));
+  cabin.position.set(lx, 3.2, lz);
+  cabin.castShadow = true;
+  scene.add(cabin);
+  addCollider(lx, 2.0, lz, 2.4, 4.0, 2.4);
+  const cRoof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 0.8, 4), mat(0xffffff, 0.7));
+  cRoof.rotation.y = Math.PI / 4;
+  cRoof.position.set(lx, 4.5, lz);
+  scene.add(cRoof);
+}
+buildBeachDistrict();
+
+// --- 7.7. УЛИЧНАЯ ДЕТАЛИЗАЦИЯ ПО ВСЕМУ ГОРОДУ ---
+// 1) Уличные фонари вдоль главных проспектов и перекрёстков
+const poleMat = mat(0x2b3036, 0.5, 0.6);
+const lampBulbMat = emissiveMat(0xfff1c4, 0xffd27d, 1.1);
+for (let q = -96; q <= 96; q += 24) {
+  if (isIntersection(q)) continue;
+  for (const sx of [-4.9, 4.9]) {
+    const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.4, 6), poleMat);
+    p1.position.set(sx, 2.2, q);
+    scene.add(p1);
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.08), poleMat);
+    arm1.position.set(sx + (sx < 0 ? 0.35 : -0.35), 4.35, q);
+    scene.add(arm1);
+    const bulb1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.18), lampBulbMat);
+    bulb1.position.set(sx + (sx < 0 ? 0.72 : -0.72), 4.28, q);
+    scene.add(bulb1);
+  }
+  for (const sz of [-4.9, 4.9]) {
+    const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.4, 6), poleMat);
+    p2.position.set(q, 2.2, sz);
+    scene.add(p2);
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.9), poleMat);
+    arm2.position.set(q, 4.35, sz + (sz < 0 ? 0.35 : -0.35));
+    scene.add(arm2);
+    const bulb2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.32), lampBulbMat);
+    bulb2.position.set(q, 4.28, sz + (sz < 0 ? 0.72 : -0.72));
+    scene.add(bulb2);
+  }
+}
+
+// 2) Скамейки, пожарные гидранты, мусорные баки и автобусные остановки
+function addBench(x, z, rotY = 0) {
+  const bg = new THREE.Group();
+  bg.position.set(x, 0.11, z);
+  bg.rotation.y = rotY;
+  scene.add(bg);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.46), mat(0x7d5130, 0.82));
+  seat.position.y = 0.42;
+  seat.castShadow = true;
+  bg.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 0.08), mat(0x7d5130, 0.82));
+  back.position.set(0, 0.66, -0.2);
+  back.rotation.x = -0.15;
+  bg.add(back);
+  for (const lx of [-0.62, 0.62]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.44), poleMat);
+    leg.position.set(lx, 0.21, 0);
+    bg.add(leg);
+  }
+  const cos = Math.abs(Math.cos(rotY));
+  const sx = cos > 0.5 ? 1.5 : 0.5;
+  const sz = cos > 0.5 ? 0.5 : 1.5;
+  addCollider(x, 0.5, z, sx, 0.9, sz);
+}
+
+function addHydrant(x, z) {
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.62, 8), mat(0xc93428, 0.55));
+  h.position.set(x, 0.42, z);
+  h.castShadow = true;
+  scene.add(h);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(0xc93428, 0.55));
+  cap.position.set(x, 0.74, z);
+  scene.add(cap);
+}
+
+function addBusStop(x, z, rotY = 0) {
+  const sg = new THREE.Group();
+  sg.position.set(x, 0.11, z);
+  sg.rotation.y = rotY;
+  scene.add(sg);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.3, 0.12), mat(0x4a708a, 0.35, 0.3));
+  back.position.set(0, 1.15, -0.55);
+  sg.add(back);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 1.3), mat(0x272c33, 0.6));
+  roof.position.set(0, 2.35, 0);
+  roof.castShadow = true;
+  sg.add(roof);
+  for (const px of [-1.4, 1.4]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.12), poleMat);
+    post.position.set(px, 1.15, 0.52);
+    sg.add(post);
+  }
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.42), mat(0xd4a446, 0.75));
+  bench.position.set(0, 0.45, -0.3);
+  sg.add(bench);
+
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  const bx = x + (-0.55) * sin;
+  const bz = z + (-0.55) * cos;
+  const isRotated = Math.abs(sin) > 0.5;
+  addCollider(bx, 1.25, bz, isRotated ? 0.18 : 3.0, 2.3, isRotated ? 3.0 : 0.18);
+}
+
+for (const [bx, bz, r] of [
+  [-5.8, -14.0, Math.PI / 2], [5.8, 14.0, -Math.PI / 2],
+  [-64.5, -62.5, 0], [-71.5, -62.5, 0],
+  [63.0, 13.5, Math.PI / 2], [77.0, 13.5, -Math.PI / 2],
+  [-35.0, 88.2, 0], [35.0, 88.2, 0]
+]) {
+  addBench(bx, bz, r);
+}
+
+for (const [hx, hz] of [
+  [-5.5, -9.5], [5.5, 9.5], [-5.5, 31.0], [5.5, -31.0],
+  [21.2, 5.5], [-21.2, -5.5], [51.2, -21.2], [-51.2, 21.2]
+]) {
+  addHydrant(hx, hz);
+}
+
+// Остановки вынесены в середину кварталов, строго на тротуары и вдали от перекрёстков и зебр
+addBusStop(-5.8,  34.0,  Math.PI / 2);
+addBusStop( 5.8, -34.0, -Math.PI / 2);
+addBusStop(34.0, -5.8,   0);
+addBusStop(-34.0, 5.8,   Math.PI);
+addBusStop(64.0, -5.8,   0);
+
+// 4) Дополнительные деревья, кустарники и пальмы вдоль пляжа по всей новой карте (строго внутри газонов)
+const extraTrees = [
+  // Парк
+  [-93, -96], [-78, -93], [-98, -74], [-93, -64], [-62, -95], [-48, -91], [-46, -65], [-34, -74], [-78, -62], [-61, -62],
+  // Жилой пригород
+  [-62, -46], [-78, -33], [-62, -19], [-78, -8], [-62, 8], [-78, 20], [-62, 34], [-78, 46], [-46, 62], [-19, 62],
+  // Бульвары и Даунтаун
+  [-7.5, -64], [7.5, -64], [-7.5, -78], [7.5, -78], [32, -78], [48, -78], [62, -19], [78, -19], [62, 7.5], [78, 7.5],
+  // Промзона (редкие деревья на газонах у дорог)
+  [33, 48], [48, 78], [78, 78]
+];
+for (const [tx, tz] of extraTrees) {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.65, 8), mat(0x795335, 0.92));
+  trunk.position.set(tx, 0.825, tz);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  addCollider(tx, 0.825, tz, 0.5, 1.65, 0.5);
+
+  const crownMain = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), mat(0x347d48, 0.88));
+  crownMain.position.set(tx, 2.2, tz);
+  crownMain.castShadow = true;
+  scene.add(crownMain);
+
+  const crownTop = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 1), mat(0x439456, 0.88));
+  crownTop.position.set(tx + 0.22, 2.85, tz - 0.16);
+  crownTop.castShadow = true;
+  scene.add(crownTop);
+}
+
+// Пальмы вдоль набережной пляжа Санта-Мария
+for (let px = -98; px <= 98; px += 14) {
+  if (Math.abs(px) < 7) continue;
+  const pz = 90.2;
+  const pTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 4.2, 7), mat(0x8c6b48, 0.9));
+  pTrunk.position.set(px, 2.1, pz);
+  pTrunk.rotation.z = (px % 28 === 0 ? 0.08 : -0.08);
+  pTrunk.castShadow = true;
+  scene.add(pTrunk);
+  addCollider(px, 1.2, pz, 0.45, 2.4, 0.45);
+
+  for (let l = 0; l < 5; l++) {
+    const ang = (l / 5) * Math.PI * 2;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.45), mat(0x3a8f49, 0.82));
+    leaf.position.set(px + Math.cos(ang) * 0.85, 4.15, pz + Math.sin(ang) * 0.85);
+    leaf.rotation.y = -ang;
+    leaf.rotation.z = -0.32;
+    leaf.castShadow = true;
+    scene.add(leaf);
+  }
+}
+
 // =========================================================
 // 8. ИИ ПЕШЕХОДОВ, НЕВИДИМОЕ ХП, РЕАКЦИИ, RAGDOLL И ОПТИМИЗАЦИЯ
 // =========================================================
@@ -1264,12 +1797,13 @@ function addPedNode(x, z, type = 'corner', tag = '') {
   return id;
 }
 
-const walkX = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
-const walkZ = [-47.5, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 47.5];
-const gridNodeIds = Array.from({ length: 8 }, () => Array(8).fill(-1));
+const walkX = [-107.5, -88.85, -81.15, -58.85, -51.15, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 51.15, 58.85, 81.15, 88.85, 107.5];
+const walkZ = [-107.5, -88.85, -81.15, -58.85, -51.15, -28.85, -21.15, -5.6, 5.6, 21.15, 28.85, 51.15, 58.85, 81.15, 88.85, 107.5];
+const GRID_N = walkX.length;
+const gridNodeIds = Array.from({ length: GRID_N }, () => Array(GRID_N).fill(-1));
 
-for (let ix = 0; ix < 8; ix++) {
-  for (let iz = 0; iz < 8; iz++) {
+for (let ix = 0; ix < GRID_N; ix++) {
+  for (let iz = 0; iz < GRID_N; iz++) {
     gridNodeIds[ix][iz] = addPedNode(walkX[ix], walkZ[iz], 'corner');
   }
 }
@@ -1280,23 +1814,28 @@ function connectNodes(a, b) {
   if (!pedNodes[b].neighbors.includes(a)) pedNodes[b].neighbors.push(a);
 }
 
-for (let ix = 0; ix < 8; ix++) {
-  for (let iz = 0; iz < 8; iz++) {
-    if (ix + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix + 1][iz]);
-    if (iz + 1 < 8) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix][iz + 1]);
+for (let ix = 0; ix < GRID_N; ix++) {
+  for (let iz = 0; iz < GRID_N; iz++) {
+    if (ix + 1 < GRID_N) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix + 1][iz]);
+    if (iz + 1 < GRID_N) connectNodes(gridNodeIds[ix][iz], gridNodeIds[ix][iz + 1]);
   }
 }
 
 const doorSpots = [
-  { x: -13.5, z: -13.2, nearIx: 2, nearIz: 3, tag: 'house' },
-  { x:  13.5, z: -11.8, nearIx: 5, nearIz: 3, tag: 'house' },
-  { x: -11.2, z:  14.0, nearIx: 3, nearIz: 4, tag: 'house' },
-  { x:  13.5, z:  17.2, nearIx: 5, nearIz: 4, tag: 'house' },
-  { x:  -13.5, z: -32.2, nearIx: 2, nearIz: 1, tag: 'building' },
-  { x:   13.5, z: -32.2, nearIx: 5, nearIz: 1, tag: 'building' },
-  { x:  -13.5, z:  32.2, nearIx: 2, nearIz: 6, tag: 'building' },
-  { x:   13.5, z:  32.2, nearIx: 5, nearIz: 6, tag: 'building' },
-  { x:  -29.8, z:  13.5, nearIx: 1, nearIz: 4, tag: 'club_entrance' }
+  { x: -13.5, z: -13.2, nearIx: 6, nearIz: 7, tag: 'house' },
+  { x:  13.5, z: -11.8, nearIx: 9, nearIz: 7, tag: 'house' },
+  { x: -11.2, z:  14.0, nearIx: 7, nearIz: 8, tag: 'house' },
+  { x:  13.5, z:  17.2, nearIx: 9, nearIz: 8, tag: 'house' },
+  { x: -13.5, z: -32.2, nearIx: 6, nearIz: 5, tag: 'building' },
+  { x:  13.5, z: -32.2, nearIx: 9, nearIz: 5, tag: 'building' },
+  { x: -13.5, z:  32.2, nearIx: 6, nearIz: 10, tag: 'building' },
+  { x:  13.5, z:  32.2, nearIx: 9, nearIz: 10, tag: 'building' },
+  { x: -29.8, z:  13.5, nearIx: 5, nearIz: 8, tag: 'club_entrance' },
+  { x:  70.0, z:   9.0, nearIx: 12, nearIz: 8, tag: 'plaza' },
+  { x: -68.0, z: -82.0, nearIx: 3, nearIz: 2, tag: 'park' },
+  { x:  13.5, z: -62.0, nearIx: 9, nearIz: 3, tag: 'downtown' },
+  { x:  70.0, z:  47.0, nearIx: 12, nearIz: 11, tag: 'industrial' },
+  { x:   0.0, z:  92.0, nearIx: 7, nearIz: 14, tag: 'beach' }
 ];
 
 for (const ds of doorSpots) {
@@ -1782,8 +2321,8 @@ function updateRagdoll(ped, dt) {
   if (!rd) return;
 
   ped.velY -= 16.5 * dt;
-  const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
-  const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+  const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -108.5, 108.5);
+  const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -108.5, 108.5);
   if (!collidesAt(nextX, ped.pos.z, 0.3)) ped.pos.x = nextX; else ped.velX *= -0.35;
   if (!collidesAt(ped.pos.x, nextZ, 0.3)) ped.pos.z = nextZ; else ped.velZ *= -0.35;
 
@@ -1877,8 +2416,8 @@ function updatePedestrians(dt, elapsed) {
     let dirZ = 0;
 
     if (ped.state === 'HURT') {
-      const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -48.5, 48.5);
-      const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -48.5, 48.5);
+      const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -108.5, 108.5);
+      const nextZ = THREE.MathUtils.clamp(ped.pos.z + ped.velZ * dt, -108.5, 108.5);
       if (!collidesAt(nextX, ped.pos.z, 0.28)) ped.pos.x = nextX;
       if (!collidesAt(ped.pos.x, nextZ, 0.28)) ped.pos.z = nextZ;
       ped.velX *= Math.pow(0.02, dt);
@@ -1978,8 +2517,8 @@ function updatePedestrians(dt, elapsed) {
       const actualSpeed = Math.hypot(moveX, moveZ);
 
       if (actualSpeed > 0.03) {
-        const nextX = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -48.5, 48.5);
-        const nextZ = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -48.5, 48.5);
+        const nextX = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -108.5, 108.5);
+        const nextZ = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -108.5, 108.5);
         let moved = false;
         if (!collidesAt(nextX, ped.pos.z, 0.28)) {
           ped.pos.x = nextX;
@@ -2307,9 +2846,11 @@ function surfClass(v) {
   const a = Math.abs(v);
   if (a < 4.5) return 2;
   if (a < 6.6) return 1;
-  const q = Math.abs(a - 25);
-  if (q < 3.08) return 2;
-  if (q < 4.6) return 1;
+  for (const lane of [25, 55, 85]) {
+    const q = Math.abs(a - lane);
+    if (q < 3.08) return 2;
+    if (q < 4.6) return 1;
+  }
   return 0;
 }
 function surfY(x, z) {
@@ -3584,8 +4125,8 @@ function animate() {
     const moveAngle = Math.atan2(-_move.x, -_move.z);
     player.modelYaw = lerpAngle(player.modelYaw, moveAngle, Math.min(1, dt * 14));
 
-    const nx = THREE.MathUtils.clamp(player.pos.x + _move.x * player.speed * dt, -48.5, 48.5);
-    const nz = THREE.MathUtils.clamp(player.pos.z + _move.z * player.speed * dt, -48.5, 48.5);
+    const nx = THREE.MathUtils.clamp(player.pos.x + _move.x * player.speed * dt, -108.5, 108.5);
+    const nz = THREE.MathUtils.clamp(player.pos.z + _move.z * player.speed * dt, -108.5, 108.5);
     if (!collidesAt(nx, player.pos.z)) player.pos.x = nx;
     if (!collidesAt(player.pos.x, nz)) player.pos.z = nz;
   } else if (!player.thirdPerson) {
