@@ -34,6 +34,11 @@ function sanitizeWeapon(raw) {
   return VALID_WEAPONS.has(raw) ? raw : null;
 }
 
+function sanitizeName(raw) {
+  const clean = String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 16);
+  return clean || 'Игрок';
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
   if (urlPath === '/' || urlPath === '/index.html') {
@@ -92,7 +97,7 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      const name = String(m.name || 'Игрок').slice(0, 16);
+      const name = sanitizeName(m.name);
       const sp = SPAWN_POINTS[(Number(id) - 1) % SPAWN_POINTS.length];
       const playerState = {
         id,
@@ -128,6 +133,7 @@ wss.on('connection', (ws) => {
       ws.send(JSON.stringify({
         t: 'welcome',
         id,
+        name,
         hp: playerState.hp,
         spawn: sp,
         players: playersList
@@ -149,6 +155,16 @@ wss.on('connection', (ws) => {
 
     if (!currentRoom || !currentRoom.has(id)) return;
     const me = currentRoom.get(id);
+
+    if (m.t === 'nick') {
+      me.name = sanitizeName(m.name);
+      broadcast(currentRoom, {
+        t: 'nick',
+        id,
+        name: me.name
+      });
+      return;
+    }
 
     if (m.t === 's') {
       if (me.dead) return;
