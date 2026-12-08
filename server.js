@@ -39,17 +39,51 @@ function sanitizeName(raw) {
   return clean || 'Игрок';
 }
 
-// ---- автомобиль: один экземпляр на комнату у клуба PULSE LOUNGE ----
-const CAR_SPAWN = { x: -25, z: 14, yaw: 0 };
-const roomCars = new Map();
-function getCar(name) {
-  if (!roomCars.has(name)) roomCars.set(name, { driver: null, x: CAR_SPAWN.x, z: CAR_SPAWN.z, yaw: CAR_SPAWN.yaw });
+// ---- транспорт ----
+// КАК ДОБАВИТЬ НОВУЮ МАШИНУ: добавь запись в CAR_DEFS (и такую же в VEH_DEFS в index.html).
+//   c — уникальный id, type — тип из VEHICLE_TYPES клиента, seats — число мест (место 0 = водитель).
+const CAR_DEFS = [
+  { c: 'car1', type: 'sedan', seats: 4, x: -25, z: 14, yaw: 0 }
+];
+const MAX_ENTER_DIST = 6.5;
+
+const roomCars = new Map(); // имя комнаты -> Map(id машины -> состояние)
+function getCars(name) {
+  if (!roomCars.has(name)) {
+    const m = new Map();
+    for (const d of CAR_DEFS) {
+      m.set(d.c, { c: d.c, type: d.type, x: d.x, z: d.z, yaw: d.yaw, seats: new Array(d.seats).fill(null) });
+    }
+    roomCars.set(name, m);
+  }
   return roomCars.get(name);
+}
+function carsSnapshot(name) {
+  return [...getCars(name).values()].map(car => ({
+    c: car.c, type: car.type, x: car.x, z: car.z, yaw: car.yaw, seats: car.seats.slice()
+  }));
+}
+function cleanSeats(room, car) {
+  for (let i = 0; i < car.seats.length; i++) {
+    if (car.seats[i] && !room.has(car.seats[i])) car.seats[i] = null;
+  }
+}
+function findSeatOf(cars, id) {
+  for (const car of cars.values()) {
+    const i = car.seats.indexOf(id);
+    if (i >= 0) return { car, i };
+  }
+  return null;
 }
 function clampNum(v, lo, hi, fb = 0) {
   v = Number(v);
   if (!Number.isFinite(v)) return fb;
   return Math.max(lo, Math.min(hi, v));
+}
+function applyCarPose(car, pose) {
+  car.x = clampNum(pose.x, -108, 108, car.x);
+  car.z = clampNum(pose.z, -108, 108, car.z);
+  car.yaw = clampNum(pose.yaw, -1000, 1000, car.yaw);
 }
 
 const server = http.createServer((req, res) => {
@@ -74,16 +108,14 @@ const wss = new WebSocketServer({ server });
 const rooms = new Map();
 let nextId = 1;
 
-function releaseCar(room, name, id, pose) {
-  const car = getCar(name);
-  if (car.driver !== id) return;
-  if (pose) {
-    car.x = clampNum(pose.x, -108, 108, car.x);
-    car.z = clampNum(pose.z, -108, 108, car.z);
-    car.yaw = clampNum(pose.yaw, -1000, 1000, car.yaw);
-  }
-  car.driver = null;
-  broadcast(room, { t: 'car', a: 'exit', id, x: car.x, z: car.z, yaw: car.yaw });
+// Освободить место игрока в любой машине комнаты. Если уходил водитель — запоминаем позу машины.
+function releaseSeat(room, name, id, pose) {
+  const f = findSeatOf(getCars(name), id);
+  if (!f) return;
+  const { car, i } = f;
+  if (pose && i === 0) applyCarPose(car, pose);
+  car.seats[i] = null;
+  broadcast(room, { t: 'car', a: 'exit', c: car.c, s: i, id, x: car.x, z: car.z, yaw: car.yaw });
 }
 
 function getRoom(name) {
@@ -155,13 +187,15 @@ wss.on('connection', (ws) => {
       room.set(id, playerState);
       currentRoom = room;
 
+      for (const car of getCars(roomName).values()) cleanSeats(room, car);
+
       ws.send(JSON.stringify({
         t: 'welcome',
         id,
         name,
         hp: playerState.hp,
         spawn: sp,
-        car: getCar(roomName),
+        cars: carsSnapshot(roomName),
         players: playersList
       }));
 
@@ -183,27 +217,50 @@ wss.on('connection', (ws) => {
     const me = currentRoom.get(id);
 
     if (m.t === 'car') {
-      const car = getCar(roomName);
+      const cars = getCars(roomName);
       if (m.a === 'enter') {
         if (me.dead) return;
-        if (car.driver && currentRoom.has(car.driver)) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
-        if (Math.hypot(me.x - car.x, me.z - car.z) > 6.5) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
-        car.driver = id;
-        broadcast(currentRoom, { t: 'car', a: 'enter', id, x: car.x, z: car.z, yaw: car.yaw });
+        if (findSeatOf(cars, id)) return;
+        const car = cars.get(String(m.c));
+        if (!car) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        cleanSeats(currentRoom, car);
+        if (Math.hypot(me.x - car.x, me.z - car.z) > MAX_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        let seat = Number.isInteger(m.s) && m.s >= 0 && m.s < car.seats.length && car.seats[m.s] === null ? m.s : car.seats.indexOf(null);
+        if (seat < 0) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        car.seats[seat] = id;
+        broadcast(currentRoom, { t: 'car', a: 'enter', c: car.c, s: seat, id, x: car.x, z: car.z, yaw: car.yaw });
       } else if (m.a === 'exit') {
-        releaseCar(currentRoom, roomName, id, m);
+        releaseSeat(currentRoom, roomName, id, m);
+      } else if (m.a === 'seat') {
+        const f = findSeatOf(cars, id);
+        if (!f) return;
+        const { car, i: from } = f;
+        cleanSeats(currentRoom, car);
+        const to = Number(m.s);
+        if (!Number.isInteger(to) || to < 0 || to >= car.seats.length || to === from || car.seats[to] !== null) {
+          ws.send(JSON.stringify({ t: 'car', a: 'deny' }));
+          return;
+        }
+        if (from === 0) applyCarPose(car, m);
+        car.seats[from] = null;
+        car.seats[to] = id;
+        const msg = { t: 'car', a: 'seat', c: car.c, id, from, to };
+        if (from === 0 || to === 0) { msg.x = car.x; msg.z = car.z; msg.yaw = car.yaw; }
+        broadcast(currentRoom, msg);
       }
       return;
     }
 
     if (m.t === 'cs') {
-      const car = getCar(roomName);
-      if (car.driver !== id || me.dead) return;
+      if (me.dead) return;
+      const cars = getCars(roomName);
+      const car = cars.get(String(m.c));
+      if (!car || car.seats[0] !== id) return;
       car.x = clampNum(m.x, -108, 108, car.x);
       car.z = clampNum(m.z, -108, 108, car.z);
       car.yaw = clampNum(m.y, -1000, 1000, car.yaw);
       broadcast(currentRoom, {
-        t: 'cs', id, x: car.x, z: car.z, y: car.yaw,
+        t: 'cs', c: car.c, id, x: car.x, z: car.z, y: car.yaw,
         v: clampNum(m.v, -40, 40), st: clampNum(m.st, -1, 1)
       }, id);
       return;
@@ -290,7 +347,8 @@ wss.on('connection', (ws) => {
 
       target.hp = Math.max(0, target.hp - dmg);
       if (target.hp === 0) target.dead = true;
-      if (target.dead) releaseCar(currentRoom, roomName, target.id, null);
+      // погибший покидает своё место в машине (водитель или пассажир)
+      if (target.dead) releaseSeat(currentRoom, roomName, target.id, null);
 
       broadcast(currentRoom, {
         t: 'hp',
@@ -325,7 +383,7 @@ wss.on('connection', (ws) => {
 
   ws.on('close', () => {
     if (!currentRoom) return;
-    releaseCar(currentRoom, roomName, id, null);
+    releaseSeat(currentRoom, roomName, id, null);
     currentRoom.delete(id);
     broadcast(currentRoom, { t: 'leave', id });
     if (currentRoom.size === 0) { rooms.delete(roomName); roomCars.delete(roomName); }
