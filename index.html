@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v19</title>
+<title>Маленький 3D-мир v20</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -102,7 +102,7 @@
 <div id="hpHud">HP: <span id="hpValue">100</span> / 100<div id="hpBarWrap"><div id="hpBar"></div></div></div>
 <div id="stamHud">Выносливость: <span id="stamValue">100</span>%<div id="stamBarWrap"><div id="stamBar"></div></div></div>
 <div id="minimapWrap"><canvas id="minimapCanvas" width="220" height="220"></canvas></div>
-<div id="minimapLegend"><span style="color:#ff5e57">●</span> Аммуниция &nbsp;<span style="color:#c77dff">●</span> Одежда &nbsp;<span style="color:#38f2d2">●</span> Клуб</div>
+<div id="minimapLegend"><span style="color:#ff5e57">●</span> Аммуниция &nbsp;<span style="color:#c77dff">●</span> Одежда &nbsp;<span style="color:#38f2d2">●</span> Клуб &nbsp;<span style="color:#ffb23e">●</span> Авто</div>
 <div id="damageFlash"></div>
 <div id="deathScreen"><h2>ВЫ ПОГИБЛИ</h2><p id="deathReason">Здоровье опустилось до нуля</p><button id="respawnBtn" type="button">Переродиться [Enter]</button></div>
 <div id="rewardToast">+$2,500 за миссию</div>
@@ -185,7 +185,7 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -896,7 +896,7 @@ npc.add(marker);
 // =========================================================
 const prompt = document.querySelector('#interact');
 const dialogue = document.querySelector('#dialogue');
-prompt.addEventListener('click', () => { if ((nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen) openDialogue(); });
+prompt.addEventListener('click', () => { if (!dialogueOpen && !cinematic && carHandleE()) return; if ((nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen) openDialogue(); });
 
 const lineEl = document.querySelector('#line'), nextBtn = document.querySelector('#nextLine');
 let money = 500;
@@ -2078,7 +2078,7 @@ let punchCooldown = 0;
 let punchHitApplied = false;
 
 function triggerPunch() {
-  if (player.dead) return;
+  if (player.dead || carDriving) return;
   if (inv.current) { if (!dialogueOpen && !cinematic) fireWeapon(); return; }
   if (dialogueOpen || cinematic || punchCooldown > 0) return;
   punchAnimTimer = 0.28;
@@ -2209,6 +2209,7 @@ function takePlayerDamage(dmg, dx = 0, dz = 0, reason = 'Вы получили �
 
 function killLocalPlayer(reason = 'Вы погибли') {
   if (player.dead) return;
+  if (carDriving) exitCar(true);
   player.dead = true;
   player.hp = 0;
   mouseHeld = false;
@@ -2275,7 +2276,7 @@ function updateStaminaHud() {
 }
 
 function triggerJump() {
-  if (player.dead || dialogueOpen || cinematic || settingsOpen) return;
+  if (player.dead || carDriving || dialogueOpen || cinematic || settingsOpen) return;
   if (!player.grounded || player.stamina < 12) return;
   player.vy = 6.6;
   player.grounded = false;
@@ -2321,6 +2322,7 @@ function setCameraMode(isThirdPerson) {
 
 camToggleBtn.addEventListener('click', (e) => {
   e.stopPropagation();
+  if (carDriving) return;
   setCameraMode(!player.thirdPerson);
 });
 
@@ -2328,7 +2330,7 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
   keys[e.code] = true;
-  if (e.code === 'KeyV' && !dialogueOpen && !cinematic && !settingsOpen) {
+  if (e.code === 'KeyV' && !carDriving && !dialogueOpen && !cinematic && !settingsOpen) {
     setCameraMode(!player.thirdPerson);
   }
   if (e.code === 'Space' && !e.repeat && !dialogueOpen && !cinematic && !settingsOpen) {
@@ -2338,6 +2340,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !dialogueOpen && !cinematic && !settingsOpen) {
     triggerPunch();
   }
+  if (e.code === 'KeyE' && !e.repeat && !dialogueOpen && !cinematic && !settingsOpen && carHandleE()) return;
   if (e.code === 'KeyE' && (nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen && !cinematic && !settingsOpen) openDialogue();
   if (e.code === 'Escape' && dialogueOpen) closeDialogue();
 });
@@ -2861,7 +2864,7 @@ function hurtPed(ped, dmg, dx, dz) {
   }
 }
 function fireWeapon() {
-  if (player.dead) return;
+  if (player.dead || carDriving) return;
   const t = inv.current; if (!t || fireCd > 0) return;
   const w = WEAPONS[t];
   if ((inv.ammo[t] || 0) <= 0) {
@@ -3309,7 +3312,7 @@ function rob(ped) {
 robBtn.addEventListener('click', e => { e.stopPropagation(); rob(robTarget); });
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (e.code === 'KeyR' && !e.repeat) rob(robTarget);
+  if (e.code === 'KeyR' && !e.repeat && !carDriving) rob(robTarget);
 });
 
 function updatePedActors(dt) {
@@ -3522,9 +3525,12 @@ function connect() {
       if (typeof m.hp === 'number') { player.hp = m.hp; updateHpHud(); }
       if (m.spawn) { player.pos.set(m.spawn.x, 0, m.spawn.z); }
       m.players.forEach(p => addRemote(p.id, p.name, p.hp ?? 100, !!p.dead, p.outfit || null, p.weapon || null));
+      applyCarWelcome(m.car);
       updateOnline();
     }
     else if (m.t === 'full') statusEl.textContent = 'Комната заполнена (макс. 8)';
+    else if (m.t === 'car') handleCarMsg(m);
+    else if (m.t === 'cs') handleCarState(m);
     else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead, m.outfit || null, m.weapon || null);
     else if (m.t === 'leave') removeRemote(m.id);
     else if (m.t === 'nick') {
@@ -3549,7 +3555,7 @@ function connect() {
     else if (m.t === 's') {
       const r = remotes.get(m.id); if (!r) return;
       r.tx = m.x; r.tz = m.z; r.tyaw = m.y; r.pu = m.p;
-      if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = true; if (r.dead) { r.m.rig.rotation.z = Math.PI * 0.48; r.m.rig.position.y = 0.26; } }
+      if (!r.seen) { r.seen = true; r.x = m.x; r.z = m.z; r.yaw = m.y; r.m.rig.visible = !r.inCar; if (r.dead) { r.m.rig.rotation.z = Math.PI * 0.48; r.m.rig.position.y = 0.26; } }
     } else if (m.t === 'shot') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
       const r = remotes.get(m.id);
@@ -3591,7 +3597,7 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = `${APP_VERSION} · Нет связи, переподключаюсь…`; setTimeout(connect, 2000); };
+  ws.onclose = () => { carOnDisconnect(); remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = `${APP_VERSION} · Нет связи, переподключаюсь…`; setTimeout(connect, 2000); };
 }
 
 function netTick(dt) {
@@ -4011,7 +4017,7 @@ function updateWardrobe(dt) {
   clothesMarker.rotation.y += dt * 0.8;
   const d = Math.hypot(player.pos.x - CLOTHES_X, player.pos.z - CLOTHES_Z);
   if (d > 2.6) wardrobeArmed = true;
-  else if (d < 1.0 && wardrobeArmed && !wardrobeOpen && !cinematic && !dialogueOpen && !settingsOpen) openWardrobe();
+  else if (d < 1.0 && wardrobeArmed && !carDriving && !wardrobeOpen && !cinematic && !dialogueOpen && !settingsOpen) openWardrobe();
 }
 
 // =========================================================
@@ -4279,6 +4285,7 @@ function drawMinimap() {
   const maxR = cx - 13;
 
   for (const poi of MINIMAP_POIS) {
+    if (poi.hidden) continue;
     const wx = poi.x - player.pos.x;
     const wz = poi.z - player.pos.z;
     // Поворот вектора на угол player.yaw
@@ -4347,6 +4354,541 @@ const _camRay = new THREE.Raycaster();
 const _camColliders = [];
 scene.traverse(obj => { if (obj.isMesh) _camColliders.push(obj); });
 
+// =========================================================
+// 18. АВТОМОБИЛЬ (v20): модель, физика, колёса, эффекты, онлайн
+// =========================================================
+const CARC = {
+  wheelBase: 2.6, trackHalf: 0.86, wheelR: 0.34,
+  engine: 9, maxSpeed: 30, maxReverse: 7, reverseAccel: 5, brake: 16,
+  rolling: 2.2, handBrake: 5, steerMax: 0.55, latGrip: 14
+};
+const CAR_SPAWN = { x: -25, z: 14, yaw: 0 };
+
+const carS = {
+  x: CAR_SPAWN.x, z: CAR_SPAWN.z, yaw: CAR_SPAWN.yaw, y: 0,
+  vx: 0, vz: 0, vf: 0, yawVel: 0, stIn: 0,
+  pitch: 0, roll: 0, axS: 0, prevVf: 0,
+  thr: 0, hb: false, slip: 0, slipT: 0, netT: 0, braking: false,
+  tx: CAR_SPAWN.x, tz: CAR_SPAWN.z, tyaw: CAR_SPAWN.yaw, tv: 0, tst: 0,
+  driver: null            // null | 'me' | id удалённого игрока
+};
+let carDriving = false, nearCar = false, carPrevThird = false, carHandTouch = false;
+let carCamDist = 6.4, carLookT = 0, carLastCamYaw = 0, carLastCamPitch = 0, carHudTxt = '', carGear = 1;
+let carBox = null, carEngine = null;
+
+// ---------- модель ----------
+const carRoot = new THREE.Group();
+carRoot.position.set(carS.x, 0, carS.z);
+scene.add(carRoot);
+const carBody = new THREE.Group();
+carRoot.add(carBody);
+
+const carPaint = mat(0xc0392b, 0.32, 0.55);
+const carGlass = new THREE.MeshStandardMaterial({ color: 0x0f1d29, roughness: 0.08, metalness: 0.75, transparent: true, opacity: 0.85 });
+const carTrim = mat(0x15171a, 0.6, 0.2);
+const carChrome = mat(0xcfd3d8, 0.25, 0.9);
+const carTire = mat(0x141414, 0.95, 0);
+const carHead = emissiveMat(0xfff2c0, 0xfff2c0, 1.6);
+const carTail = new THREE.MeshStandardMaterial({ color: 0x5a0a0a, emissive: 0xff1a1a, emissiveIntensity: 0.5, roughness: 0.4 });
+
+function carExtrude(pts, width, material) {
+  const s = new THREE.Shape();
+  s.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: false });
+  g.rotateY(-Math.PI / 2);
+  g.translate(width / 2, 0, 0);
+  const m = new THREE.Mesh(g, material);
+  m.castShadow = true; m.receiveShadow = true;
+  carBody.add(m);
+  return m;
+}
+function carBoxPart(sx, sy, sz, x, y, z, material, parent = carBody) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+  m.position.set(x, y, z); m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+// профиль (z, y): перед машины — отрицательный z
+carExtrude([[-2.10, 0.30], [2.10, 0.30], [2.12, 0.80], [1.75, 0.95], [-0.95, 0.95], [-2.05, 0.82], [-2.10, 0.62]], 1.9, carPaint);
+carExtrude([[-0.95, 0.93], [-0.35, 1.38], [1.05, 1.38], [1.75, 0.93]], 1.72, carGlass);
+carExtrude([[-0.45, 1.36], [-0.36, 1.43], [1.05, 1.43], [1.12, 1.36]], 1.74, carPaint);
+carBoxPart(1.76, 0.46, 0.07, 0, 1.16, 0.35, carPaint);          // стойка B
+carBoxPart(1.1, 0.2, 0.04, 0, 0.55, -2.11, carTrim);             // решётка
+carBoxPart(1.96, 0.16, 0.14, 0, 0.38, -2.08, carTrim);           // бамперы
+carBoxPart(1.96, 0.16, 0.14, 0, 0.38, 2.08, carTrim);
+for (const sx of [-1, 1]) {
+  carBoxPart(0.4, 0.14, 0.06, sx * 0.65, 0.68, -2.1, carHead);   // фары
+  carBoxPart(0.5, 0.14, 0.06, sx * 0.66, 0.72, 2.12, carTail);   // стопы
+  carBoxPart(0.1, 0.1, 0.18, sx * 1.0, 1.0, -0.85, carPaint);    // зеркала
+  for (const wz of [-1.3, 1.3]) carBoxPart(0.05, 0.42, 0.9, sx * 0.955, 0.52, wz, carTrim); // арки
+}
+
+// колёса: pivot (поворот руля) -> spin (вращение)
+const carWheels = [];
+for (const sx of [-1, 1]) {
+  for (const wz of [-1.3, 1.3]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * CARC.trackHalf, CARC.wheelR, wz);
+    const spin = new THREE.Group();
+    pivot.add(spin);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(CARC.wheelR, CARC.wheelR, 0.26, 24), carTire);
+    tire.rotation.z = Math.PI / 2; tire.castShadow = true; spin.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(CARC.wheelR * 0.62, CARC.wheelR * 0.62, 0.275, 16), carChrome);
+    rim.rotation.z = Math.PI / 2; spin.add(rim);
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.285, CARC.wheelR * 1.15, 0.06), carTrim);
+      sp.rotation.x = k * Math.PI / 3; spin.add(sp);
+    }
+    carRoot.add(pivot);
+    carWheels.push({ pivot, spin, front: wz < 0, left: sx < 0, rear: wz > 0 });
+  }
+}
+
+// ---------- коллизии ----------
+const CAR_PTS = (() => {
+  const p = [];
+  for (const x of [-0.93, -0.31, 0.31, 0.93]) { p.push([x, -2.05]); p.push([x, 2.05]); }
+  for (const z of [-1.37, -0.68, 0, 0.68, 1.37]) { p.push([-0.93, z]); p.push([0.93, z]); }
+  return p;
+})();
+
+function carHits(x, z, yaw) {
+  const sn = Math.sin(yaw), cs = Math.cos(yaw);
+  for (const c of collisionBoxes) {
+    if (c === carBox) continue;
+    if (c.maxY < 0.2 || c.minY > 1.4) continue;
+    if (x < c.minX - 3 || x > c.maxX + 3 || z < c.minZ - 3 || z > c.maxZ + 3) continue;
+    for (const p of CAR_PTS) {
+      const wx = x + p[0] * cs + p[1] * sn, wz = z - p[0] * sn + p[1] * cs;
+      if (wx > c.minX && wx < c.maxX && wz > c.minZ && wz < c.maxZ) return true;
+    }
+    // тонкие препятствия (столбы): центр и углы коробки внутри кузова
+    const bxs = [c.minX, c.maxX, (c.minX + c.maxX) / 2], bzs = [c.minZ, c.maxZ, (c.minZ + c.maxZ) / 2];
+    for (const bx of bxs) for (const bz of bzs) {
+      const dx = bx - x, dz = bz - z;
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < 0.93 && Math.abs(lz) < 2.05) return true;
+    }
+  }
+  return false;
+}
+
+function buildCarBox() {
+  const c = carS, s = Math.abs(Math.sin(c.yaw)), k = Math.abs(Math.cos(c.yaw));
+  const hx = 0.97 * k + 2.12 * s + 0.05, hz = 0.97 * s + 2.12 * k + 0.05;
+  return { minX: c.x - hx, maxX: c.x + hx, minZ: c.z - hz, maxZ: c.z + hz, minY: 0, maxY: 1.45 };
+}
+function syncCarBox() {
+  const want = carS.driver === null;
+  if (want && !carBox) {
+    const b = buildCarBox(), r = 0.45;
+    const overlap = player.pos.x > b.minX - r && player.pos.x < b.maxX + r && player.pos.z > b.minZ - r && player.pos.z < b.maxZ + r;
+    if (!overlap) { carBox = b; collisionBoxes.push(b); }
+  } else if (!want && carBox) {
+    const i = collisionBoxes.indexOf(carBox);
+    if (i >= 0) collisionBoxes.splice(i, 1);
+    carBox = null;
+  }
+}
+
+// безопасная точка появления (офлайн)
+(function () {
+  for (const dz of [0, -3, 3, -6, 6, -9, 9]) {
+    if (!carHits(CAR_SPAWN.x, CAR_SPAWN.z + dz, 0)) { carS.z = carS.tz = CAR_SPAWN.z + dz; break; }
+  }
+})();
+
+// ---------- физика ----------
+// @@PHYS_START
+function stepCar(dt, thr, st, hb) {
+  const c = carS;
+  let sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  let vf = -c.vx * sn - c.vz * cs;       // скорость вдоль кузова (вперёд +)
+  let vl = c.vx * cs - c.vz * sn;        // боковая скорость (вправо +)
+  const av = Math.abs(vf);
+
+  // тяга / тормоз / реверс
+  let a = 0;
+  if (thr > 0.05) a = vf < -0.4 ? CARC.brake * thr : CARC.engine * thr * Math.max(0, 1 - vf / CARC.maxSpeed);
+  else if (thr < -0.05) {
+    const t = -thr;
+    a = vf > 0.4 ? -CARC.brake * t : -CARC.reverseAccel * t * Math.max(0, 1 - (-vf) / CARC.maxReverse);
+  } else if (av > 0.01) a = -Math.sign(vf) * Math.min(av / dt, CARC.rolling);
+  a -= Math.sign(vf) * 0.0032 * vf * vf;                                   // сопротивление воздуха
+  if (hb && av > 0.01) a -= Math.sign(vf) * Math.min(av / dt, CARC.handBrake);
+  vf += a * dt;
+
+  // руль: угол падает со скоростью, поворот по кинематической модели
+  c.stIn += (st - c.stIn) * Math.min(1, dt * (Math.abs(st) > Math.abs(c.stIn) ? 7 : 10));
+  const maxSt = CARC.steerMax / (1 + (av / 9) * (av / 9));
+  const steer = c.stIn * maxSt;
+  let yr = -vf * Math.tan(steer) / CARC.wheelBase;
+  const yrLim = (hb ? 9 : CARC.latGrip) / Math.max(av, 1);                 // предел бокового ускорения
+  yr = Math.max(-yrLim, Math.min(yrLim, yr));
+  if (hb && av > 3) yr *= 1.5;                                             // ручник: задняя ось скользит
+  c.yawVel += (yr - c.yawVel) * Math.min(1, dt * (hb ? 4 : 9));
+
+  // мировая скорость в старом базисе
+  let vx = -sn * vf + cs * vl, vz = -cs * vf - sn * vl;
+
+  // поворот кузова
+  const stuck = carHits(c.x, c.z, c.yaw);
+  let ny = c.yaw + c.yawVel * dt;
+  if (!stuck && carHits(c.x, c.z, ny)) { ny = c.yaw; c.yawVel *= -0.2; }
+  c.yaw = ny;
+
+  // сцепление: боковая скорость гасится, модуль скорости почти сохраняется (снос / дрифт)
+  sn = Math.sin(c.yaw); cs = Math.cos(c.yaw);
+  vf = -vx * sn - vz * cs;
+  vl = vx * cs - vz * sn;
+  c.slip = vl;
+  const grip = hb ? 1.6 : (Math.abs(vl) > 5 ? 5.5 : 9);
+  const vl2 = vl * Math.exp(-grip * dt);
+  const speed = Math.hypot(vf, vl);
+  let vf2 = (vf < 0 ? -1 : 1) * Math.sqrt(Math.max(0, speed * speed - vl2 * vl2));
+  const scrub = Math.abs(vl - vl2) * 0.35;
+  vf2 -= Math.sign(vf2) * Math.min(Math.abs(vf2), scrub);
+  vx = -sn * vf2 + cs * vl2;
+  vz = -cs * vf2 - sn * vl2;
+
+  // перемещение с коллизиями по осям
+  let nx = c.x + vx * dt, nz = c.z + vz * dt, impact = 0;
+  if (!stuck) {
+    if (carHits(nx, c.z, c.yaw)) { impact = Math.max(impact, Math.abs(vx)); vx *= -0.3; nx = c.x; }
+    if (carHits(nx, nz, c.yaw)) { impact = Math.max(impact, Math.abs(vz)); vz *= -0.3; nz = c.z; }
+  }
+  if (impact > 0.1) { vx *= 0.9; vz *= 0.9; c.yawVel *= 0.7; }
+  c.x = nx; c.z = nz; c.vx = vx; c.vz = vz;
+  c.vf = -vx * sn - vz * cs;
+  return impact;
+}
+// @@PHYS_END
+
+// ---------- звук двигателя ----------
+function startCarEngine() {
+  try {
+    actx = actx || new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
+    const o1 = actx.createOscillator(), o2 = actx.createOscillator();
+    const g = actx.createGain(), f = actx.createBiquadFilter();
+    o1.type = 'sawtooth'; o2.type = 'square';
+    f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(actx.destination);
+    o1.start(); o2.start();
+    carEngine = { o1, o2, g, f };
+  } catch (e) { carEngine = null; }
+}
+function stopCarEngine() {
+  if (!carEngine) return;
+  const e = carEngine; carEngine = null;
+  try { e.g.gain.setTargetAtTime(0, actx.currentTime, 0.05); setTimeout(() => { try { e.o1.stop(); e.o2.stop(); } catch (err) {} }, 300); } catch (err) {}
+}
+function updateCarSound(thr) {
+  const sp = Math.abs(carS.vf);
+  const GM = [7, 13, 19, 25, 99];
+  let g = 0; while (g < 4 && sp > GM[g]) g++;
+  const lo = g ? GM[g - 1] * 0.62 : 0, hi = GM[g] > 90 ? 31 : GM[g];
+  const rpm = 0.18 + 0.82 * Math.min(1, Math.max(0, (sp - lo) / (hi - lo)));
+  carGear = g + 1;
+  if (!carEngine) return;
+  const t = actx.currentTime, f = 36 + rpm * 90, at = Math.abs(thr);
+  carEngine.o1.frequency.setTargetAtTime(f, t, 0.05);
+  carEngine.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
+  carEngine.f.frequency.setTargetAtTime(280 + rpm * 900 + at * 300, t, 0.08);
+  carEngine.g.gain.setTargetAtTime(0.025 + 0.035 * rpm + 0.03 * at, t, 0.08);
+}
+
+// ---------- следы шин ----------
+const skidGeo = new THREE.PlaneGeometry(0.2, 0.7); skidGeo.rotateX(-Math.PI / 2);
+const skidMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0b, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const skids = []; let skidIdx = 0;
+for (let i = 0; i < 100; i++) { const m = new THREE.Mesh(skidGeo, skidMat); m.visible = false; scene.add(m); skids.push(m); }
+function addSkid(x, z, yaw) {
+  const m = skids[skidIdx = (skidIdx + 1) % skids.length];
+  m.position.set(x, surfY(x, z) + 0.014, z); m.rotation.y = yaw; m.visible = true;
+}
+
+// ---------- интерфейс ----------
+const carStyle = document.createElement('style');
+carStyle.textContent = `#carHud{display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 18px;border-radius:12px;background:#102b3ccc;color:#fff;font:bold 17px Arial;z-index:3;text-align:center;pointer-events:none;text-shadow:0 1px 3px #0008;white-space:nowrap}
+#carHud small{display:block;font-weight:normal;opacity:.75;font-size:11px;margin-top:3px}
+#carExitBtn{display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:8px 14px;border:1px solid #ffffff55;border-radius:11px;background:#102b3cdd;color:#ffd36b;font:bold 13px Arial;cursor:pointer;z-index:4;box-shadow:0 4px 14px #0004}`;
+document.head.appendChild(carStyle);
+const carHudEl = document.createElement('div'); carHudEl.id = 'carHud'; document.body.appendChild(carHudEl);
+const carExitBtn = document.createElement('button'); carExitBtn.id = 'carExitBtn'; carExitBtn.type = 'button'; carExitBtn.textContent = 'Выйти из авто [E]';
+document.body.appendChild(carExitBtn);
+carExitBtn.addEventListener('click', (e) => { e.stopPropagation(); exitCar(); });
+jumpBtnEl.addEventListener('pointerdown', () => { if (carDriving) carHandTouch = true; });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => jumpBtnEl.addEventListener(ev, () => { carHandTouch = false; }));
+
+const carPoi = { x: carS.x, z: carS.z, color: '#ffb23e', label: 'М', title: 'Авто', hidden: false };
+MINIMAP_POIS.push(carPoi);
+
+// ---------- посадка / высадка ----------
+function setCarPose(x, z, yaw) {
+  const c = carS;
+  c.x = c.tx = x; c.z = c.tz = z; c.yaw = c.tyaw = yaw;
+  c.vx = c.vz = c.vf = c.tv = 0; c.yawVel = 0;
+}
+function requestEnterCar() {
+  if (carDriving || player.dead || carS.driver !== null) return;
+  if (ws && ws.readyState === 1) netSend({ t: 'car', a: 'enter' });
+  else enterCarLocal();
+}
+function enterCarLocal() {
+  if (carDriving) return;
+  if (player.dead) { netSend({ t: 'car', a: 'exit', x: carS.x, z: carS.z, yaw: carS.yaw }); return; }
+  carDriving = true;
+  carS.driver = 'me';
+  syncCarBox();
+  carPrevThird = player.thirdPerson;
+  setCameraMode(true);
+  cj.rig.visible = false;
+  mouseHeld = false;
+  player.pos.set(carS.x, 0, carS.z);
+  carLookT = clock.elapsedTime - 5;
+  carLastCamYaw = player.yaw; carLastCamPitch = player.pitch;
+  prompt.style.display = 'none';
+  carHudEl.style.display = 'block'; carExitBtn.style.display = 'block';
+  jumpBtnEl.textContent = 'Ручник';
+  startCarEngine();
+}
+function findCarExit() {
+  const c = carS, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  const b = buildCarBox(), m = 0.55;
+  const cands = [[-2.0, 0], [2.0, 0], [-2.0, -1.4], [2.0, 1.4], [-2.0, 1.4], [2.0, -1.4], [0, 3.2], [0, -3.2],
+    [-3.2, 0], [3.2, 0], [-4.5, 0], [4.5, 0], [0, 4.8], [0, -4.8]];
+  for (const q of cands) {
+    const x = c.x + q[0] * cs + q[1] * sn, z = c.z - q[0] * sn + q[1] * cs;
+    if (Math.abs(x) > 107.5 || Math.abs(z) > 107.5) continue;
+    if (x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m) continue;
+    if (collidesAt(x, z, 0.4)) continue;
+    return { x, z };
+  }
+  return { x: c.x + 6, z: c.z };
+}
+function exitCar(force = false, fromServer = false) {
+  if (!carDriving) return false;
+  const c = carS;
+  if (!force && Math.hypot(c.vx, c.vz) > 3.5) { gToast('Остановите машину, чтобы выйти', '#8a3a1c'); return false; }
+  carDriving = false; carHandTouch = false;
+  c.driver = null; c.vx = c.vz = c.vf = c.tv = 0; c.yawVel = 0;
+  const p = findCarExit();
+  player.pos.set(p.x, 0, p.z); player.vy = 0; player.grounded = true;
+  cj.rig.position.set(p.x, 0, p.z);
+  setCameraMode(carPrevThird);
+  camera.fov = 75; camera.updateProjectionMatrix();
+  stopCarEngine();
+  carHudEl.style.display = 'none'; carExitBtn.style.display = 'none';
+  jumpBtnEl.textContent = 'Прыжок';
+  if (!fromServer) netSend({ t: 'car', a: 'exit', x: +c.x.toFixed(2), z: +c.z.toFixed(2), yaw: +c.yaw.toFixed(3) });
+  return true;
+}
+function carHandleE() {
+  if (carDriving) { exitCar(); return true; }
+  if (nearCar) { requestEnterCar(); return true; }
+  return false;
+}
+
+// ---------- онлайн ----------
+function setRemoteDriver(id) {
+  carS.driver = id;
+  const r = remotes.get(id);
+  if (r) { r.inCar = true; r.m.rig.visible = false; }
+}
+function clearRemoteDriver(id, pose) {
+  const r = remotes.get(id);
+  if (r) { r.inCar = false; r.m.rig.visible = !!r.seen; }
+  if (carS.driver === id) carS.driver = null;
+  if (pose) setCarPose(pose.x, pose.z, pose.yaw);
+}
+function applyCarWelcome(s) {
+  if (!s) return;
+  setCarPose(Number(s.x) || 0, Number(s.z) || 0, Number(s.yaw) || 0);
+  carS.driver = null;
+  if (s.driver && s.driver !== myId) setRemoteDriver(s.driver);
+}
+function handleCarMsg(m) {
+  if (m.a === 'enter') {
+    setCarPose(m.x, m.z, m.yaw);
+    if (m.id === myId) enterCarLocal(); else setRemoteDriver(m.id);
+  } else if (m.a === 'exit') {
+    if (m.id === myId) { if (carDriving) exitCar(true, true); }
+    else clearRemoteDriver(m.id, m);
+  } else if (m.a === 'deny') {
+    gToast('Машину уже занял другой игрок', '#8a3a1c');
+  }
+}
+function handleCarState(m) {
+  if (carS.driver !== m.id) return;
+  carS.tx = m.x; carS.tz = m.z; carS.tyaw = m.y; carS.tv = m.v || 0; carS.tst = m.st || 0;
+}
+function carOnDisconnect() {
+  if (carDriving) exitCar(true, true);
+  if (carS.driver && carS.driver !== 'me') carS.driver = null;
+}
+
+// ---------- основной апдейт ----------
+function carOBBLocal(px, pz) {
+  const c = carS, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), dx = px - c.x, dz = pz - c.z;
+  return [dx * cs - dz * sn, dx * sn + dz * cs];
+}
+
+function updateCar(dt, elapsed) {
+  const c = carS;
+  let thrForSound = 0;
+
+  if (carDriving) {
+    const lockedUI = dialogueOpen || cinematic || settingsOpen || player.dead;
+    let thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - joyY;
+    let st = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joyX;
+    let hb = !!(keys['Space'] || carHandTouch);
+    if (lockedUI) { thr = 0; st = 0; hb = false; }
+    thr = Math.max(-1, Math.min(1, thr)); st = Math.max(-1, Math.min(1, st));
+    c.thr = thr; c.hb = hb; thrForSound = thr;
+
+    const n = Math.max(1, Math.ceil(dt / 0.0167)), h = dt / n;
+    let impact = 0;
+    for (let i = 0; i < n; i++) impact = Math.max(impact, stepCar(h, thr, st, hb));
+
+    const sp = Math.hypot(c.vx, c.vz);
+    player.pos.set(c.x, 0, c.z);
+    player.modelYaw = c.yaw; player.vy = 0; player.grounded = true;
+
+    if (impact > 4 && (c.crashCd || 0) < elapsed) {
+      c.crashCd = elapsed + 0.3;
+      shakeAmt = Math.max(shakeAmt, Math.min(0.5, impact * 0.03));
+      shotSound(Math.min(0.6, 0.15 + impact * 0.02), 0.14);
+    }
+
+    // сбивание пешеходов и игроков
+    const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+    if (sp > 3) {
+      const ux = c.vx / sp, uz = c.vz / sp;
+      for (const ped of pedestrians) {
+        if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+        if ((ped.carCd || 0) > elapsed) continue;
+        const q = carOBBLocal(ped.pos.x, ped.pos.z);
+        if (Math.abs(q[0]) < 1.15 && Math.abs(q[1]) < 2.3) {
+          ped.carCd = elapsed + 0.8;
+          hurtPed(ped, Math.min(140, sp * 7), c.vx, c.vz);
+          spawnBlood(ped.pos.x, 1.2, ped.pos.z, ux, uz, 10);
+          if (ped.state === 'DEAD') { ped.velX = c.vx * 0.6; ped.velZ = c.vz * 0.6; ped.velY = 3.5 + sp * 0.12; }
+          c.vx *= 0.93; c.vz *= 0.93;
+        }
+      }
+      if (sp > 4) {
+        for (const r of remotes.values()) {
+          if (!r.seen || r.dead || r.inCar) continue;
+          if ((r.carCd || 0) > elapsed) continue;
+          const q = carOBBLocal(r.x, r.z);
+          if (Math.abs(q[0]) < 1.15 && Math.abs(q[1]) < 2.3) {
+            r.carCd = elapsed + 0.8;
+            spawnBlood(r.x, 1.2, r.z, ux, uz, 10);
+            netHit(r.id, Math.min(70, Math.round(sp * 3.2)), ux, uz);
+            c.vx *= 0.93; c.vz *= 0.93;
+          }
+        }
+      }
+    }
+    if (sp > 7) {
+      for (const ped of pedestrians) {
+        if (ped.state !== 'WALK' && ped.state !== 'IDLE') continue;
+        if (!ped.model.rig.visible || Math.hypot(ped.pos.x - c.x, ped.pos.z - c.z) > 12) continue;
+        ped.state = 'AVOID'; ped.stateTimer = 2.5;
+      }
+    }
+
+    // дым и следы при заносе
+    const slipping = (Math.abs(c.slip) > 3 && sp > 3) || (c.hb && sp > 4);
+    if (slipping) {
+      c.slipT -= dt;
+      if (c.slipT <= 0) {
+        c.slipT = 0.045;
+        const hy = sp > 2 ? Math.atan2(-c.vx, -c.vz) : c.yaw;
+        for (const sx of [-1, 1]) {
+          const wx = c.x + sx * 0.86 * cs + 1.3 * sn, wz = c.z - sx * 0.86 * sn + 1.3 * cs;
+          addSkid(wx, wz, hy);
+          if (Math.random() < 0.5) spawnPuff(wx, 0.25, wz, (Math.random() - 0.5) * 0.8, 0.5, (Math.random() - 0.5) * 0.8, 0.35, 1.5, 0.8, 0xe0e0e0, 0.35, false, 0.5);
+        }
+      }
+    }
+
+    // камера: сама возвращается за машину, если мышь не трогали
+    if (Math.abs(player.yaw - carLastCamYaw) > 1e-4 || Math.abs(player.pitch - carLastCamPitch) > 1e-4) carLookT = elapsed;
+    if (elapsed - carLookT > 1.3) {
+      let target = c.yaw;
+      if (c.vf > 3 && sp > 3) target = lerpAngle(c.yaw, Math.atan2(-c.vx, -c.vz), 0.35);
+      player.yaw = lerpAngle(player.yaw, target, 1 - Math.exp(-dt * 3.2));
+      player.pitch += (-0.14 - player.pitch) * (1 - Math.exp(-dt * 2));
+    }
+    carLastCamYaw = player.yaw; carLastCamPitch = player.pitch;
+    carCamDist += (6.4 + Math.min(1.8, Math.abs(c.vf) * 0.075) - carCamDist) * Math.min(1, dt * 3);
+    const fovT = 75 + Math.min(12, Math.abs(c.vf) * 0.5);
+    if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+
+    // онлайн
+    c.netT -= dt;
+    if (c.netT <= 0) {
+      c.netT = 0.05;
+      netSend({ t: 'cs', x: +c.x.toFixed(2), z: +c.z.toFixed(2), y: +c.yaw.toFixed(3), v: +c.vf.toFixed(2), st: +c.stIn.toFixed(2) });
+    }
+
+    // HUD и звук
+    updateCarSound(thr);
+    const gear = c.vf < -0.5 ? 'R' : (Math.abs(c.vf) < 0.4 ? 'N' : String(carGear));
+    const txt = `${Math.round(Math.abs(c.vf) * 3.6)} км/ч · ${gear}`;
+    if (txt !== carHudTxt) {
+      carHudTxt = txt;
+      carHudEl.innerHTML = `${txt}<small>W/S — газ/тормоз · A/D — руль · Пробел — ручник · E — выйти</small>`;
+    }
+  } else if (c.driver !== null) {
+    // машину ведёт другой игрок: сглаживание по сети
+    const k = Math.min(1, dt * 14), py = c.yaw;
+    c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
+    c.yaw = lerpAngle(c.yaw, c.tyaw, k);
+    const dy = ((c.yaw - py + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    c.yawVel += ((dt > 0 ? dy / dt : 0) - c.yawVel) * Math.min(1, dt * 8);
+    c.vf += (c.tv - c.vf) * Math.min(1, dt * 8);
+    c.stIn += (c.tst - c.stIn) * Math.min(1, dt * 10);
+    c.hb = false;
+  } else {
+    // припаркована
+    c.vf *= Math.exp(-dt * 6); c.yawVel *= Math.exp(-dt * 6); c.stIn *= Math.exp(-dt * 6);
+    if (Math.abs(c.vf) < 0.01) c.vf = 0;
+    c.hb = false;
+  }
+
+  syncCarBox();
+
+  // визуальная часть
+  c.y += (surfY(c.x, c.z) - c.y) * Math.min(1, dt * 14);
+  carRoot.position.set(c.x, c.y, c.z);
+  carRoot.rotation.y = c.yaw;
+  const ax = dt > 0 ? (c.vf - c.prevVf) / dt : 0;
+  c.prevVf = c.vf;
+  c.axS += (ax - c.axS) * Math.min(1, dt * 6);
+  const pT = THREE.MathUtils.clamp(c.axS * 0.0055, -0.05, 0.05);
+  const rT = THREE.MathUtils.clamp(-c.yawVel * c.vf * 0.0065, -0.07, 0.07);
+  c.pitch += (pT - c.pitch) * Math.min(1, dt * 7);
+  c.roll += (rT - c.roll) * Math.min(1, dt * 7);
+  carBody.rotation.x = c.pitch; carBody.rotation.z = c.roll;
+
+  const sv = c.stIn * 0.5;                       // видимый угол колёс (положительный — вправо)
+  const dSpin = c.vf / CARC.wheelR * dt;
+  for (const w of carWheels) {
+    if (!(w.rear && c.hb)) w.spin.rotation.x = (w.spin.rotation.x - dSpin) % (Math.PI * 2);   // ручник блокирует задние
+    if (w.front) w.pivot.rotation.y = -sv * (sv > 0 ? (w.left ? 0.9 : 1.12) : (w.left ? 1.12 : 0.9));
+  }
+  c.braking = (c.axS < -3.5 && c.vf > 0.5) || c.hb;
+  carTail.emissiveIntensity = c.braking ? 2.4 : 0.5;
+
+  carPoi.x = c.x; carPoi.z = c.z; carPoi.hidden = carDriving;
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -4368,7 +4910,7 @@ function animate() {
     if (keys['Enter']) requestRespawn();
     forwardInput = 0;
     rightInput = 0;
-  } else if (dialogueOpen || cinematic || settingsOpen) {
+  } else if (carDriving || dialogueOpen || cinematic || settingsOpen) {
     forwardInput = 0;
     rightInput = 0;
   }
@@ -4465,10 +5007,11 @@ function animate() {
 
   updatePedestrians(dt, elapsed);
   updateWeapons(dt);
+  updateCar(dt, elapsed);
 
   if (player.thirdPerson) {
-    _pivot.set(player.pos.x, 1.5 + player.pos.y, player.pos.z);
-    const camDist = 3.7;
+    _pivot.set(player.pos.x, (carDriving ? 1.55 : 1.5) + player.pos.y, player.pos.z);
+    const camDist = carDriving ? carCamDist : 3.7;
     const horiz = Math.cos(player.pitch) * camDist;
     const vert = Math.sin(-player.pitch) * camDist;
 
@@ -4529,6 +5072,9 @@ function animate() {
     prompt.textContent = `Нажми E — поговорить (${nearTalk.nm})`;
   }
   prompt.style.display = (nearNPC || nearClubNPC || nearShop || nearTalk) && !dialogueOpen && !cinematic && !settingsOpen ? 'block' : 'none';
+  nearCar = !carDriving && !player.dead && carS.driver === null && Math.hypot(player.pos.x - carS.x, player.pos.z - carS.z) < 4.0;
+  if (carDriving) prompt.style.display = 'none';
+  else if (nearCar && !dialogueOpen && !cinematic && !settingsOpen) { prompt.textContent = 'Нажми E — сесть в машину'; prompt.style.display = 'block'; }
 
   npc.rotation.y = Math.atan2(-(player.pos.x - npc.position.x), -(player.pos.z - npc.position.z));
   clubManager.rotation.y = Math.atan2(-(player.pos.x - clubManager.position.x), -(player.pos.z - clubManager.position.z));
