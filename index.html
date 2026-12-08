@@ -3,28 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v18.4</title>
+<title>Маленький 3D-мир v19</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
   #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 5px #183044}
-  #help{position:absolute;top:14px;left:14px;padding:10px 13px;border-radius:12px;background:#102b3c99;font-size:13px;line-height:1.5}
+  #help{position:absolute;top:14px;left:14px;padding:8px 12px;border-radius:11px;background:#102b3c99;font-size:13px;line-height:1.4}
   #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
   #status{position:absolute;right:14px;top:14px;background:#102b3c99;padding:8px 11px;border-radius:10px;font-size:12px}
-  .sideBtn{position:fixed;right:14px;min-width:154px;padding:8px 12px;border:1px solid #ffffff55;border-radius:11px;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;z-index:2;text-align:center}
-  #camToggle{top:162px;background:#102b3cdd;color:#ffd36b}
+  #topActionRow{position:fixed;right:14px;top:198px;display:flex;flex-direction:row;gap:6px;z-index:2;pointer-events:none}
+  .sideBtn{min-width:154px;padding:8px 12px;border:1px solid #ffffff55;border-radius:11px;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;text-align:center}
+  #camToggle{display:none;background:#102b3cdd;color:#ffd36b}
   #camToggle:hover{background:#183d54ee}
-  #punchBtn{top:204px;background:#2b1620dd;color:#ff9a8b}
-  #punchBtn:hover{background:#421e2fee}
-  #punchBtn:active{transform:scale(0.97)}
-  #invBtn{top:246px;background:#102b3cdd;color:#9fd8ff}
+  #invBtn{display:none;background:#102b3cdd;color:#9fd8ff}
   #invBtn:hover{background:#183d54ee}
-  #settingsBtn{top:288px;background:#102b3cdd;color:#d6f5d6}
+  #settingsBtn{background:#102b3cdd;color:#d6f5d6}
   #settingsBtn:hover{background:#183d54ee}
-  #mobile{display:none;position:fixed;inset:0;pointer-events:none}
+  #mobile{display:none;position:fixed;inset:0;pointer-events:none;z-index:2}
   #stick{position:absolute;left:22px;bottom:25px;width:116px;height:116px;border-radius:50%;background:#102b3c55;border:2px solid #ffffff88;pointer-events:auto}
   #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%;background:#ffffffaa;border:2px solid white}
-  #lookhint{position:absolute;right:18px;bottom:28px;color:white;text-shadow:0 2px 5px #183044;font-size:12px}
+  #lookhint{position:absolute;right:18px;bottom:186px;color:white;text-shadow:0 2px 5px #183044;font-size:11px;opacity:.82}
+  #mobBtns{position:absolute;right:18px;bottom:22px;width:152px;height:152px;pointer-events:none}
+  .mobAct{position:absolute;border-radius:50%;border:2px solid #ffffff88;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0005;display:flex;align-items:center;justify-content:center;text-align:center;user-select:none;-webkit-user-select:none;padding:4px;line-height:1.1}
+  .mobAct:active{transform:scale(0.94)}
+  #punchBtn{right:0;bottom:0;width:74px;height:74px;background:#7a1c28dd;color:#ffd8d2;font-size:13px}
+  #jumpBtn{right:82px;bottom:6px;width:58px;height:58px;background:#102b3cdd;color:#9fd8ff;font-size:12px}
+  #sprintBtn{right:6px;bottom:82px;width:58px;height:58px;background:#102b3cdd;color:#ffe082;font-size:12px}
+  #sprintBtn.active{background:#f0c35bee;color:#182229;border-color:#fff}
   #interact{display:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);padding:11px 17px;border-radius:12px;background:#102b3cdd;color:white;font-weight:bold;font-size:14px;box-shadow:0 4px 18px #0005}
   #dialogue{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:min(560px,calc(100% - 28px));padding:16px 18px;border:1px solid #ffffff55;border-radius:16px;background:#142b36ee;color:white;box-shadow:0 8px 30px #0007}
   #dialogue b{display:block;margin-bottom:7px;color:#ffd36b}
@@ -32,7 +37,7 @@
   #dialogue button{border:0;border-radius:9px;padding:9px 14px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
   #missionHud{display:none;position:fixed;left:14px;bottom:14px;max-width:260px;padding:11px 14px;border-radius:12px;background:#102b3cdd;color:white;font-size:13px;line-height:1.45}
   #moneyHud{position:fixed;right:14px;top:58px;padding:9px 13px;border-radius:11px;background:#102b3cdd;color:#9df2a5;font-size:18px;font-weight:bold;text-shadow:0 1px 3px #0008}
-  #rewardToast{display:none;position:fixed;top:334px;right:14px;padding:10px 14px;border-radius:10px;background:#1c603beF;color:#d9ffdf;font-weight:bold;box-shadow:0 4px 16px #0005}
+  #rewardToast{display:none;position:fixed;top:244px;right:14px;padding:10px 14px;border-radius:10px;background:#1c603beF;color:#d9ffdf;font-weight:bold;box-shadow:0 4px 16px #0005;z-index:3}
   #cinematic{display:none;position:fixed;inset:0;background:linear-gradient(180deg,#07111c22,#07111cdd);color:white;align-items:flex-end;justify-content:center;padding:30px 18px 9vh;text-align:center;z-index:5}
   #cinematicBox{width:min(650px,100%);padding:20px;border:1px solid #ffffff66;border-radius:16px;background:#10202beF;box-shadow:0 10px 40px #0008}
   #cinematic small{color:#ffd36b;letter-spacing:2px;font-weight:bold}
@@ -42,6 +47,12 @@
   #hpHud{position:fixed;right:14px;top:102px;width:154px;padding:7px 11px;border-radius:11px;background:#102b3cdd;color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #0008}
   #hpBarWrap{margin-top:5px;height:8px;border-radius:5px;background:#091720;overflow:hidden}
   #hpBar{height:100%;width:100%;background:linear-gradient(90deg,#e74c3c,#2ecc71);transition:width .15s}
+  #stamHud{position:fixed;right:14px;top:150px;width:154px;padding:6px 11px;border-radius:11px;background:#102b3cdd;color:#fff;font-size:12px;font-weight:bold;text-shadow:0 1px 3px #0008}
+  #stamBarWrap{margin-top:4px;height:7px;border-radius:5px;background:#091720;overflow:hidden}
+  #stamBar{height:100%;width:100%;background:linear-gradient(90deg,#3498db,#5dade2);transition:width .1s}
+  #minimapWrap{position:fixed;left:14px;top:54px;width:146px;height:146px;border-radius:50%;border:3px solid #ffffff77;background:#1d2b24ee;box-shadow:0 6px 20px #0007;overflow:hidden;pointer-events:none;z-index:2}
+  #minimapCanvas{width:100%;height:100%;display:block}
+  #minimapLegend{position:fixed;left:14px;top:205px;padding:4px 8px;border-radius:8px;background:#102b3cbb;color:#fff;font-size:10px;line-height:1.35;pointer-events:none;z-index:2;text-shadow:0 1px 2px #000}
   #damageFlash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,#c0392b99 100%);opacity:0;transition:opacity .15s;z-index:4}
   #deathScreen{display:none;position:fixed;inset:0;background:#1a0608cc;color:#fff;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:9}
   #deathScreen h2{margin:0 0 8px;font-size:32px;color:#ff7675;letter-spacing:1px}
@@ -65,29 +76,33 @@
   #fpsNote{font-size:11px;opacity:.75;margin-top:4px}
   @media (pointer:coarse){
     #mobile{display:block}
-    #help{max-width:185px;font-size:11px}
-    .sideBtn{min-width:136px;padding:7px 10px;font-size:12px}
-    #camToggle{top:154px}
-    #punchBtn{top:191px}
-    #invBtn{top:228px}
-    #settingsBtn{top:265px}
+    #help{top:14px;left:14px;padding:6px 10px;font-size:11px}
+    #topActionRow{left:14px;right:auto;top:48px;flex-direction:row;gap:6px}
+    .sideBtn{min-width:auto;padding:7px 9px;font-size:11px}
+    #camToggle,#invBtn,#settingsBtn{display:inline-block}
+    #minimapWrap{top:84px;width:118px;height:118px}
+    #minimapLegend{top:206px;font-size:9px;padding:3px 6px}
   }
 </style>
 </head>
 <body>
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v18.4</b><br>WASD — ходить · мышь — смотреть<br>F — удар рукой · V — вид (1-е / 3-е лицо)<br>На телефоне: стик слева, обзор справа<br>ЛКМ / F — выстрел · 1-4 — оружие · Q — убрать<br>E — заговорить · R — ограбить · O — настройки<br>Esc — отпустить мышь</div>
- <div id="status">v18.4 · Онлайн с друзьями</div><div id="cross">+</div>
+ <div id="help"><b>Маленький 3D-мир · v19</b></div>
+ <div id="status">v19 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
-<button id="camToggle" class="sideBtn" type="button">Вид: 1-е лицо (V)</button>
-<button id="punchBtn" class="sideBtn" type="button">Удар рукой (F)</button>
-<button id="invBtn" class="sideBtn" type="button">Инвентарь</button>
-<button id="settingsBtn" class="sideBtn" type="button">Настройки (O)</button>
+<div id="topActionRow">
+  <button id="settingsBtn" class="sideBtn" type="button">Настройки (O)</button>
+  <button id="camToggle" class="sideBtn" type="button">Вид: 1-е</button>
+  <button id="invBtn" class="sideBtn" type="button">Инвентарь</button>
+</div>
 <div id="interact">Нажми E / коснись, чтобы поговорить</div>
 <div id="dialogue"><b id="speaker">Карл</b><p id="line">Йо! Рад тебя видеть.</p><button id="nextLine">Дальше</button> <button id="declineMission" style="display:none;margin-left:8px;background:#d7e0e5">Не сейчас</button></div>
 <div id="missionHud"></div>
 <div id="moneyHud">$ <span id="moneyValue">500</span></div>
 <div id="hpHud">HP: <span id="hpValue">100</span> / 100<div id="hpBarWrap"><div id="hpBar"></div></div></div>
+<div id="stamHud">Выносливость: <span id="stamValue">100</span>%<div id="stamBarWrap"><div id="stamBar"></div></div></div>
+<div id="minimapWrap"><canvas id="minimapCanvas" width="220" height="220"></canvas></div>
+<div id="minimapLegend"><span style="color:#ff5e57">●</span> Аммуниция &nbsp;<span style="color:#c77dff">●</span> Одежда &nbsp;<span style="color:#38f2d2">●</span> Клуб</div>
 <div id="damageFlash"></div>
 <div id="deathScreen"><h2>ВЫ ПОГИБЛИ</h2><p id="deathReason">Здоровье опустилось до нуля</p><button id="respawnBtn" type="button">Переродиться [Enter]</button></div>
 <div id="rewardToast">+$2,500 за миссию</div>
@@ -139,18 +154,38 @@
       <button type="button" class="btn" id="optSaveNick">Сменить ник</button>
     </div>
   </div>
+  <div class="sec">
+    <span class="lbl">Руководство по управлению</span>
+    <div style="font-size:12px;line-height:1.55;opacity:.92">
+      <b>WASD / Стрелки</b> — ходить · <b>Shift</b> — спринт · <b>Пробел</b> — прыжок<br>
+      <b>Мышь</b> — смотреть · <b>Esc</b> — отпустить курсор<br>
+      <b>ЛКМ / F</b> — удар рукой или выстрел<br>
+      <b>I / Tab</b> — инвентарь · <b>1–4</b> — оружие · <b>Q</b> — убрать оружие<br>
+      <b>V</b> — сменить вид (1-е / 3-е лицо)<br>
+      <b>E</b> — заговорить · <b>R</b> — ограбить прохожего<br>
+      <b>O</b> — открыть / закрыть настройки
+    </div>
+  </div>
   <div style="text-align:right;margin-top:10px">
     <button type="button" class="btn secBtn" id="optClose">Закрыть</button>
   </div>
 </div>
-<div id="mobile"><div id="stick"><div id="knob"></div></div><div id="lookhint">Веди пальцем здесь, чтобы осмотреться</div></div>
+<div id="mobile">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="lookhint">Веди пальцем здесь, чтобы осмотреться</div>
+  <div id="mobBtns">
+    <button id="sprintBtn" class="mobAct" type="button">Спринт</button>
+    <button id="jumpBtn" class="mobAct" type="button">Прыжок</button>
+    <button id="punchBtn" class="mobAct" type="button">Удар</button>
+  </div>
+</div>
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
 </script>
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v18.4';
+const APP_VERSION = 'v19';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -2137,7 +2172,12 @@ const player = {
   walkCycle: 0,
   hp: 100,
   maxHp: 100,
-  dead: false
+  dead: false,
+  vy: 0,
+  grounded: true,
+  stamina: 100,
+  maxStamina: 100,
+  exhausted: false
 };
 
 const hpValueEl = document.querySelector('#hpValue');
@@ -2190,6 +2230,13 @@ function killLocalPlayer(reason = 'Вы погибли') {
 function applyLocalRespawn(x, z, hp = 100) {
   player.dead = false;
   player.hp = hp;
+  player.vy = 0;
+  player.grounded = true;
+  player.stamina = player.maxStamina;
+  player.exhausted = false;
+  mobileSprint = false;
+  if (typeof sprintBtnEl !== 'undefined') sprintBtnEl.classList.remove('active');
+  updateStaminaHud();
   player.pos.set(x, 0, z);
   cj.rig.rotation.set(0, player.modelYaw, 0);
   cj.rig.position.set(x, 0, z);
@@ -2212,11 +2259,55 @@ function requestRespawn() {
   }
 }
 
+const stamValueEl = document.querySelector('#stamValue');
+const stamBarEl = document.querySelector('#stamBar');
+const jumpBtnEl = document.querySelector('#jumpBtn');
+const sprintBtnEl = document.querySelector('#sprintBtn');
+let mobileSprint = false;
+
+function updateStaminaHud() {
+  const pct = Math.max(0, Math.min(100, Math.round((player.stamina / player.maxStamina) * 100)));
+  stamValueEl.textContent = pct;
+  stamBarEl.style.width = `${pct}%`;
+  stamBarEl.style.background = player.exhausted
+    ? 'linear-gradient(90deg,#e67e22,#f1c40f)'
+    : 'linear-gradient(90deg,#3498db,#5dade2)';
+}
+
+function triggerJump() {
+  if (player.dead || dialogueOpen || cinematic || settingsOpen) return;
+  if (!player.grounded || player.stamina < 12) return;
+  player.vy = 6.6;
+  player.grounded = false;
+  player.stamina = Math.max(0, player.stamina - 12);
+  if (player.stamina <= 0) {
+    player.exhausted = true;
+    mobileSprint = false;
+    sprintBtnEl.classList.remove('active');
+  }
+  updateStaminaHud();
+}
+
+jumpBtnEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  triggerJump();
+});
+
+sprintBtnEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (player.exhausted) return;
+  mobileSprint = !mobileSprint;
+  sprintBtnEl.classList.toggle('active', mobileSprint);
+});
+
 respawnBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   requestRespawn();
 });
 updateHpHud();
+updateStaminaHud();
 
 const camToggleBtn = document.querySelector('#camToggle');
 const crossEl = document.querySelector('#cross');
@@ -2225,7 +2316,7 @@ function setCameraMode(isThirdPerson) {
   player.thirdPerson = isThirdPerson;
   cj.rig.visible = isThirdPerson;
   crossEl.style.opacity = isThirdPerson ? '0.35' : '0.8';
-  camToggleBtn.textContent = isThirdPerson ? 'Вид: 3-е лицо (V)' : 'Вид: 1-е лицо (V)';
+  camToggleBtn.textContent = isThirdPerson ? 'Вид: 3-е' : 'Вид: 1-е';
 }
 
 camToggleBtn.addEventListener('click', (e) => {
@@ -2239,6 +2330,10 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyV' && !dialogueOpen && !cinematic && !settingsOpen) {
     setCameraMode(!player.thirdPerson);
+  }
+  if (e.code === 'Space' && !e.repeat && !dialogueOpen && !cinematic && !settingsOpen) {
+    e.preventDefault();
+    triggerJump();
   }
   if (e.code === 'KeyF' && !dialogueOpen && !cinematic && !settingsOpen) {
     triggerPunch();
@@ -2283,6 +2378,7 @@ stick.addEventListener('pointercancel', stickEnd);
 
 let lookPointer = null, lastX = 0, lastY = 0;
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.target !== renderer.domElement) return;
   if (e.pointerType === 'touch' && e.clientX > innerWidth * 0.42) {
     lookPointer = e.pointerId;
     lastX = e.clientX;
@@ -2655,7 +2751,7 @@ tracer.frustumCulled = false; tracer.visible = false; scene.add(tracer);
 
 // --- интерфейс ---
 const wStyle = document.createElement('style');
-wStyle.textContent = `#wHud{display:none;position:fixed;right:14px;bottom:70px;padding:8px 12px;border-radius:10px;background:#102b3cdd;color:#fff;font:bold 14px Arial}
+wStyle.textContent = `#wHud{display:none;position:fixed;right:14px;bottom:205px;padding:8px 12px;border-radius:10px;background:#102b3cdd;color:#fff;font:bold 14px Arial;z-index:3}
 #wpanel{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));max-height:80vh;overflow:auto;padding:16px;border:1px solid #ffffff55;border-radius:16px;background:#142b36f2;color:#fff;z-index:6;box-shadow:0 8px 30px #0007;font-family:Arial,sans-serif}
 .wrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #ffffff22}
 #wpanel button{border:0;border-radius:9px;padding:8px 11px;background:#f0c35b;color:#222;font-weight:bold;cursor:pointer}
@@ -2670,7 +2766,7 @@ function updateWHud() {
   const t = inv.current;
   wHud.style.display = t ? 'block' : 'none';
   if (t) wHud.textContent = `${WEAPONS[t].name} · патроны: ${inv.ammo[t] || 0}`;
-  punchBtnEl.textContent = t ? 'Огонь (F / ЛКМ)' : 'Удар рукой (F)';
+  punchBtnEl.textContent = t ? 'Огонь' : 'Удар';
 }
 function equip(t) {
   if (inv.current) inv.last = inv.current;
@@ -3281,7 +3377,7 @@ function updateExtra(dt) {
 
 
 // =========================================================
-// 14. ОНЛАЙН С ДРУЗЬЯМИ (v18.4): игроки, ники, одежда, оружие, выстрелы, взрывы
+// 14. ОНЛАЙН С ДРУЗЬЯМИ (v19): игроки, ники, одежда, оружие, выстрелы, взрывы
 // =========================================================
 const remotes = new Map();
 let ws = null, myId = null, netSendT = 0;
@@ -3919,7 +4015,7 @@ function updateWardrobe(dt) {
 }
 
 // =========================================================
-// 16. НАСТРОЙКИ ГРАФИКИ И ОНЛАЙНА (v18.4)
+// 16. НАСТРОЙКИ ГРАФИКИ И ОНЛАЙНА (v19)
 // =========================================================
 const settingsBtn = document.querySelector('#settingsBtn');
 const settingsPanel = document.querySelector('#settingsPanel');
@@ -4078,6 +4174,168 @@ addEventListener('keydown', e => {
 loadGfxSettings();
 applyGfxSettings(false);
 
+// =========================================================
+// 17. МИНИ-КАРТА ВОКРУГ ИГРОКА (С МЕТКАМИ ЛОКАЦИЙ)
+// =========================================================
+const mmCanvas = document.querySelector('#minimapCanvas');
+const mmCtx = mmCanvas ? mmCanvas.getContext('2d') : null;
+const MINIMAP_RADIUS = 38; // Охватывает небольшой радиус ~38 м вокруг игрока
+
+const MINIMAP_POIS = [
+  { x: SHOP_X, z: SHOP_Z + 1.5, color: '#ff5e57', label: 'A', title: 'Аммуниция' },
+  { x: CLOTHES_X, z: CLOTHES_Z, color: '#c77dff', label: 'О', title: 'Одежда' },
+  { x: -31.5, z: 13.5, color: '#38f2d2', label: 'К', title: 'Клуб' }
+];
+
+function drawMinimap() {
+  if (!mmCtx) return;
+  const W = mmCanvas.width;
+  const H = mmCanvas.height;
+  const cx = W / 2;
+  const cy = H / 2;
+  const scale = (W * 0.5) / MINIMAP_RADIUS;
+
+  mmCtx.save();
+  mmCtx.clearRect(0, 0, W, H);
+
+  // Фон травы / района
+  mmCtx.fillStyle = '#3c6b43';
+  mmCtx.fillRect(0, 0, W, H);
+
+  // Поворот карты относительно взгляда игрока (вверх = направление взгляда)
+  mmCtx.translate(cx, cy);
+  mmCtx.rotate(player.yaw);
+
+  // Пляж и море на юге (z >= 88.5)
+  mmCtx.fillStyle = '#d9c28b';
+  mmCtx.fillRect((-110 - player.pos.x) * scale, (88.5 - player.pos.z) * scale, 220 * scale, 14 * scale);
+  mmCtx.fillStyle = '#2580ab';
+  mmCtx.fillRect((-110 - player.pos.x) * scale, (102.5 - player.pos.z) * scale, 220 * scale, 8 * scale);
+
+  // Парк на северо-западе
+  mmCtx.fillStyle = '#4e9445';
+  mmCtx.fillRect((-105 - player.pos.x) * scale, (-105 - player.pos.z) * scale, 77 * scale, 47 * scale);
+  // Пруд в парке
+  mmCtx.fillStyle = '#287ea8';
+  mmCtx.beginPath();
+  mmCtx.arc((-68 - player.pos.x) * scale, (-72 - player.pos.z) * scale, 9.5 * scale, 0, Math.PI * 2);
+  mmCtx.fill();
+
+  // Здания и препятствия из collisionBoxes
+  mmCtx.fillStyle = '#55606b';
+  for (let i = 0; i < collisionBoxes.length; i++) {
+    const c = collisionBoxes[i];
+    if (c.maxY < 1.2) continue;
+    const bw = c.maxX - c.minX;
+    const bd = c.maxZ - c.minZ;
+    if (bw > 150 || bd > 150) continue; // пропускаем внешние стены карты
+    const rx = (c.minX - player.pos.x) * scale;
+    const rz = (c.minZ - player.pos.z) * scale;
+    if (rx > W || rz > H || rx + bw * scale < -W || rz + bd * scale < -H) continue;
+    mmCtx.fillRect(rx, rz, bw * scale, bd * scale);
+  }
+
+  // Дорожная сеть
+  mmCtx.fillStyle = '#262a2e';
+  const mapSpanPx = 220 * scale;
+  const mapStartX = (-110 - player.pos.x) * scale;
+  const mapStartZ = (-110 - player.pos.z) * scale;
+
+  // Главные проспекты (ширина 9)
+  mmCtx.fillRect((-4.5 - player.pos.x) * scale, mapStartZ, 9 * scale, mapSpanPx);
+  mmCtx.fillRect(mapStartX, (-4.5 - player.pos.z) * scale, mapSpanPx, 9 * scale);
+
+  // Районные улицы (ширина 6)
+  for (const lane of [-85, -55, -25, 25, 55, 85]) {
+    mmCtx.fillRect((lane - 3 - player.pos.x) * scale, mapStartZ, 6 * scale, mapSpanPx);
+    mmCtx.fillRect(mapStartX, (lane - 3 - player.pos.z) * scale, mapSpanPx, 6 * scale);
+  }
+
+  // Границы карты
+  mmCtx.strokeStyle = '#ff6b6b88';
+  mmCtx.lineWidth = 3;
+  mmCtx.strokeRect(mapStartX, mapStartZ, mapSpanPx, mapSpanPx);
+
+  // Другие игроки онлайн (синие точки)
+  for (const r of remotes.values()) {
+    if (!r.seen || r.dead) continue;
+    const dx = (r.x - player.pos.x) * scale;
+    const dz = (r.z - player.pos.z) * scale;
+    if (Math.hypot(dx, dz) > cx - 6) continue;
+    mmCtx.fillStyle = '#4da6ff';
+    mmCtx.beginPath();
+    mmCtx.arc(dx, dz, 4.2, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.strokeStyle = '#fff';
+    mmCtx.lineWidth = 1.2;
+    mmCtx.stroke();
+  }
+
+  mmCtx.restore();
+
+  // Метки локаций (Аммуниция, Магазин одежды, Клуб) — рисуются ровно и примагничиваются к краю радара, если дальше радиуса
+  const cosY = Math.cos(player.yaw);
+  const sinY = Math.sin(player.yaw);
+  const maxR = cx - 13;
+
+  for (const poi of MINIMAP_POIS) {
+    const wx = poi.x - player.pos.x;
+    const wz = poi.z - player.pos.z;
+    // Поворот вектора на угол player.yaw
+    let sx = (wx * cosY - wz * sinY) * scale;
+    let sy = (wx * sinY + wz * cosY) * scale;
+    const dist = Math.hypot(sx, sy);
+    if (dist > maxR) {
+      sx = (sx / dist) * maxR;
+      sy = (sy / dist) * maxR;
+    }
+
+    const px = cx + sx;
+    const py = cy + sy;
+
+    mmCtx.save();
+    mmCtx.fillStyle = poi.color;
+    mmCtx.beginPath();
+    mmCtx.arc(px, py, 9.5, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.lineWidth = 2;
+    mmCtx.strokeStyle = '#101820';
+    mmCtx.stroke();
+
+    mmCtx.fillStyle = '#101820';
+    mmCtx.font = 'bold 11px Arial';
+    mmCtx.textAlign = 'center';
+    mmCtx.textBaseline = 'middle';
+    mmCtx.fillText(poi.label, px, py + 0.5);
+    mmCtx.restore();
+  }
+
+  // Буквы сторон света (N) на ободке радара
+  const nx = cx + (-sinY) * (cx - 9);
+  const ny = cy + (-cosY) * (cx - 9);
+  mmCtx.fillStyle = '#ffd36b';
+  mmCtx.font = 'bold 10px Arial';
+  mmCtx.textAlign = 'center';
+  mmCtx.textBaseline = 'middle';
+  mmCtx.fillText('N', nx, ny);
+
+  // Стрелка игрока в центре
+  mmCtx.save();
+  mmCtx.translate(cx, cy);
+  mmCtx.fillStyle = '#ffffff';
+  mmCtx.strokeStyle = '#102b3c';
+  mmCtx.lineWidth = 2;
+  mmCtx.beginPath();
+  mmCtx.moveTo(0, -8);
+  mmCtx.lineTo(6, 6);
+  mmCtx.lineTo(0, 3);
+  mmCtx.lineTo(-6, 6);
+  mmCtx.closePath();
+  mmCtx.fill();
+  mmCtx.stroke();
+  mmCtx.restore();
+}
+
 const clock = new THREE.Clock();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
@@ -4120,13 +4378,35 @@ function animate() {
   _move.set(0, 0, 0).addScaledVector(_forward, forwardInput).addScaledVector(_right, rightInput);
 
   const isMoving = _move.lengthSq() > 0.001;
+  const wantSprint = !player.dead && isMoving && (keys['ShiftLeft'] || keys['ShiftRight'] || mobileSprint);
+  const canSprint = wantSprint && !player.exhausted && player.stamina > 0;
+  const curMoveSpeed = canSprint ? player.speed * 1.55 : player.speed;
+
+  if (!player.dead) {
+    if (canSprint) {
+      player.stamina = Math.max(0, player.stamina - 24 * dt);
+      if (player.stamina <= 0) {
+        player.exhausted = true;
+        mobileSprint = false;
+        sprintBtnEl.classList.remove('active');
+      }
+    } else {
+      const regenRate = isMoving ? 14 : 22;
+      player.stamina = Math.min(player.maxStamina, player.stamina + regenRate * dt);
+      if (player.exhausted && player.stamina >= 30) {
+        player.exhausted = false;
+      }
+    }
+    updateStaminaHud();
+  }
+
   if (isMoving) {
     _move.normalize();
     const moveAngle = Math.atan2(-_move.x, -_move.z);
     player.modelYaw = lerpAngle(player.modelYaw, moveAngle, Math.min(1, dt * 14));
 
-    const nx = THREE.MathUtils.clamp(player.pos.x + _move.x * player.speed * dt, -108.5, 108.5);
-    const nz = THREE.MathUtils.clamp(player.pos.z + _move.z * player.speed * dt, -108.5, 108.5);
+    const nx = THREE.MathUtils.clamp(player.pos.x + _move.x * curMoveSpeed * dt, -108.5, 108.5);
+    const nz = THREE.MathUtils.clamp(player.pos.z + _move.z * curMoveSpeed * dt, -108.5, 108.5);
     if (!collidesAt(nx, player.pos.z)) player.pos.x = nx;
     if (!collidesAt(player.pos.x, nz)) player.pos.z = nz;
   } else if (!player.thirdPerson) {
@@ -4134,18 +4414,33 @@ function animate() {
   }
 
   if (!player.dead) {
-    cj.rig.position.set(player.pos.x, 0, player.pos.z);
+    if (!player.grounded || player.vy !== 0) {
+      player.vy -= 18.0 * dt;
+      player.pos.y += player.vy * dt;
+      if (player.pos.y <= 0) {
+        player.pos.y = 0;
+        player.vy = 0;
+        player.grounded = true;
+      }
+    }
+    cj.rig.position.set(player.pos.x, player.pos.y, player.pos.z);
     cj.rig.rotation.y = player.modelYaw;
   }
 
-  if (!player.dead && isMoving) {
-    player.walkCycle += dt * 10.5;
-    const swing = Math.sin(player.walkCycle) * 0.65;
+  if (!player.dead && !player.grounded) {
+    cj.leftLeg.rotation.x = 0.35;
+    cj.rightLeg.rotation.x = -0.25;
+    cj.leftArm.rotation.x = -0.45;
+    cj.rightArm.rotation.x = -0.45;
+    cj.upperBody.rotation.z = 0;
+  } else if (!player.dead && isMoving) {
+    player.walkCycle += dt * (canSprint ? 15.0 : 10.5);
+    const swing = Math.sin(player.walkCycle) * (canSprint ? 0.85 : 0.65);
     cj.leftLeg.rotation.x = swing;
     cj.rightLeg.rotation.x = -swing;
     cj.leftArm.rotation.x = -swing * 0.75;
     cj.rightArm.rotation.x = swing * 0.75;
-    cj.rig.position.y = Math.abs(Math.cos(player.walkCycle)) * 0.05;
+    cj.rig.position.y = player.pos.y + Math.abs(Math.cos(player.walkCycle)) * 0.05;
     cj.upperBody.rotation.z = Math.sin(player.walkCycle) * 0.03;
   } else if (!player.dead) {
     const breath = Math.sin(elapsed * 2.4) * 0.025;
@@ -4172,7 +4467,7 @@ function animate() {
   updateWeapons(dt);
 
   if (player.thirdPerson) {
-    _pivot.set(player.pos.x, 1.5, player.pos.z);
+    _pivot.set(player.pos.x, 1.5 + player.pos.y, player.pos.z);
     const camDist = 3.7;
     const horiz = Math.cos(player.pitch) * camDist;
     const vert = Math.sin(-player.pitch) * camDist;
@@ -4198,7 +4493,7 @@ function animate() {
     camera.position.copy(_desiredCam);
     camera.lookAt(_pivot);
   } else {
-    camera.position.set(player.pos.x, 1.65, player.pos.z);
+    camera.position.set(player.pos.x, 1.65 + player.pos.y, player.pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw;
     camera.rotation.x = player.pitch;
@@ -4256,6 +4551,7 @@ function animate() {
     clubLights[i].intensity = 2.1 + Math.sin(elapsed * 2.4 + i * 1.4) * 0.45;
   }
 
+  drawMinimap();
   renderer.render(scene, camera);
 }
 animate();
