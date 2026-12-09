@@ -6164,6 +6164,79 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+ <script>
+(() => {
+  // 1. Полноэкранный режим: при старте профиля по клику + кнопка для тачскринов
+  function enterFullscreenSafe() {
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    try {
+      const p = el.requestFullscreen();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_) {}
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } else {
+      enterFullscreenSafe();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('#menuRoot button.play, #menuRoot button[data-a="create"]');
+    if (btn) enterFullscreenSafe();
+  }, true);
+
+  const fsStyle = document.createElement('style');
+  fsStyle.textContent = `
+    #fsBtn{display:none;position:fixed;right:14px;top:14px;z-index:20;padding:7px 10px;border:1px solid #ffffff66;border-radius:10px;background:#102b3cdd;color:#ffd36b;font-weight:bold;font-size:13px;cursor:pointer;box-shadow:0 4px 12px #0005}
+    @media (pointer:coarse){
+      body:not(.inmenu) #fsBtn{display:inline-block}
+      body:not(.inmenu) #status{top:52px}
+      body:not(.inmenu) #moneyHud{top:96px}
+      body:not(.inmenu) #hpHud{top:140px}
+      body:not(.inmenu) #stamHud{top:188px}
+    }
+  `;
+  document.head.appendChild(fsStyle);
+
+  const fsBtn = document.createElement('button');
+  fsBtn.id = 'fsBtn';
+  fsBtn.type = 'button';
+  fsBtn.textContent = '⛶ Полный экран';
+  fsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleFullscreen();
+  });
+  document.body.appendChild(fsBtn);
+
+  document.addEventListener('fullscreenchange', () => {
+    fsBtn.textContent = document.fullscreenElement ? '🗗 Выйти' : '⛶ Полный экран';
+    dispatchEvent(new Event('resize'));
+  });
+
+  // 2. Мультитач для нескольких кнопок одновременно:
+  // убираем setPointerCapture на кнопках/джойстике и сбрасываем залипшие клавиши при потере фокуса
+  addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('#menuRoot, #settingsPanel, #wpanel, #cpanel, #dialogue, #cinematic, #deathScreen')) return;
+    if (typeof e.pointerId === 'number' && typeof t.hasPointerCapture === 'function' && t.hasPointerCapture(e.pointerId)) {
+      try { t.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+  }, true);
+
+  function resetInputs() {
+    dispatchEvent(new Event('mouseup'));
+  }
+  addEventListener('blur', resetInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetInputs();
+  });
+})();
+</script>
+
 </script>
 </body>
 </html>
