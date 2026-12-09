@@ -118,6 +118,20 @@ function releaseSeat(room, name, id, pose) {
   broadcast(room, { t: 'car', a: 'exit', c: car.c, s: i, id, x: car.x, z: car.z, yaw: car.yaw });
 }
 
+// ---- НПС: хост комнаты считает их, сервер только пересылает (нагрузка минимальная) ----
+function hostOf(room) { return room.keys().next().value; }   // первый вошедший, потом следующий по очереди
+function allow(ws, key, max) {                                // простой лимит сообщений в секунду
+  const now = Date.now();
+  const b = ws._rl || (ws._rl = {});
+  const e = b[key] || (b[key] = { t: now, n: 0 });
+  if (now - e.t >= 1000) { e.t = now; e.n = 0; }
+  return ++e.n <= max;
+}
+function sendTo(room, id, obj) {
+  const c = room.get(id);
+  if (c && c.ws.readyState === 1) c.ws.send(JSON.stringify(obj));
+}
+
 function getRoom(name) {
   if (!rooms.has(name)) rooms.set(name, new Map());
   return rooms.get(name);
@@ -195,6 +209,7 @@ wss.on('connection', (ws) => {
         name,
         hp: playerState.hp,
         spawn: sp,
+        host: hostOf(room),
         cars: carsSnapshot(roomName),
         players: playersList
       }));
@@ -210,6 +225,7 @@ wss.on('connection', (ws) => {
         outfit: playerState.outfit,
         weapon: playerState.weapon
       }, id);
+      if (hostOf(room) !== id) sendTo(room, hostOf(room), { t: 'nreq' });   // хосту: пришли полный снимок НПС
       return;
     }
 
@@ -363,6 +379,47 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // ---- НПС ----
+    if (m.t === 'np') {                                   // снимок НПС: хост -> остальные
+      if (hostOf(currentRoom) !== id || currentRoom.size < 2 || !Array.isArray(m.p)) return;
+      const p = m.p.slice(0, 32).filter(e => Array.isArray(e) && e.length === 7 && e.every(Number.isFinite));
+      if (p.length) broadcast(currentRoom, { t: 'np', p }, id);
+      return;
+    }
+    if (m.t === 'nd' || m.t === 'ns' || m.t === 'nsh') {  // события НПС от хоста: смерть, реплика, выстрел
+      if (hostOf(currentRoom) !== id || currentRoom.size < 2 || !allow(ws, 'nev', 40)) return;
+      const i = Math.max(0, Math.min(31, Math.floor(Number(m.i) || 0)));
+      if (m.t === 'nd') broadcast(currentRoom, { t: 'nd', i, kx: clampNum(m.kx, -1.5, 1.5), kz: clampNum(m.kz, -1.5, 1.5) }, id);
+      else if (m.t === 'ns') broadcast(currentRoom, { t: 'ns', i, x: String(m.x || '').slice(0, 40) }, id);
+      else broadcast(currentRoom, { t: 'nsh', i, tx: clampNum(m.tx, -120, 120), tz: clampNum(m.tz, -120, 120), h: m.h ? 1 : 0 }, id);
+      return;
+    }
+    if (m.t === 'nh' || m.t === 'na') {                   // действия игрока над НПС: идут только хосту
+      const host = hostOf(currentRoom);
+      if (host === id || me.dead || !allow(ws, m.t, 60)) return;
+      const i = Math.max(0, Math.min(31, Math.floor(Number(m.i) || 0)));
+      if (m.t === 'nh') {
+        sendTo(currentRoom, host, { t: 'nh', from: id, i, d: clampNum(m.d, 1, 9999, 1), dx: clampNum(m.dx, -1.5, 1.5), dz: clampNum(m.dz, -1.5, 1.5), k: m.k === 'p' ? 'p' : 'g' });
+      } else {
+        sendTo(currentRoom, host, { t: 'na', from: id, i, h: clampNum(m.h, 0, 999), u: m.u ? 1 : 0, n: m.n ? 1 : 0, pv: m.pv ? 1 : 0, x: String(m.x || '').slice(0, 30) });
+      }
+      return;
+    }
+    if (m.t === 'nhit') {                                 // урон игроку от НПС (применяет только хост)
+      if (hostOf(currentRoom) !== id || !allow(ws, 'nhit', 12)) return;
+      const target = currentRoom.get(String(m.target));
+      if (!target || target.dead) return;
+      const dmg = Math.max(1, Math.min(20, Math.round(Number(m.dmg) || 0)));
+      target.hp = Math.max(0, target.hp - dmg);
+      if (target.hp === 0) target.dead = true;
+      if (target.dead) releaseSeat(currentRoom, roomName, target.id, null);
+      broadcast(currentRoom, {
+        t: 'hp', id: target.id, from: 'npc', hp: target.hp, dmg, dead: target.dead,
+        dx: clampNum(m.dx, -1.5, 1.5), dz: clampNum(m.dz, -1.5, 1.5)
+      });
+      return;
+    }
+
     if (m.t === 'respawn') {
       if (!me.dead && me.hp > 0) return;
       const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
@@ -384,8 +441,10 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (!currentRoom) return;
     releaseSeat(currentRoom, roomName, id, null);
+    const wasHost = hostOf(currentRoom) === id;
     currentRoom.delete(id);
     broadcast(currentRoom, { t: 'leave', id });
+    if (wasHost && currentRoom.size > 0) broadcast(currentRoom, { t: 'host', id: hostOf(currentRoom) });   // НПС берёт следующий игрок
     if (currentRoom.size === 0) { rooms.delete(roomName); roomCars.delete(roomName); }
   });
 });
