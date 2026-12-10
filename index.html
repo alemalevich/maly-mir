@@ -1896,11 +1896,331 @@ const MAX_PED_POOL = 14;
 let activePedLimit = 14;
 const PED_DESPAWN_DIST = 44;
 
-// ---- v23: общие НПС. Один клиент комнаты (хост) считает их, остальные видят копии ----
-let npcHost = true;   // true: офлайн или хост комнаты (считает НПС), false: показывает копии
-const PED_ST = ['WALK', 'IDLE', 'AVOID', 'HURT', 'DEAD', 'HIDDEN', 'FIGHT'];
-const _anchors = [];
-const _anc = { x: 0, z: 0, d: 0 };
+// ---- v23: боевой ИИ и синхронизация NPC (хост комнаты симулирует, остальные получают снимки) ----
+let npcHostId = null, pedWasHost = true, pedNetT = 0, npcTrIdx = 0;
+const PED_ST = ['WALK', 'IDLE', 'AVOID', 'HURT', 'DEAD', 'FIGHT'];
+const PERSONA_KEYS = ['trembler', 'brave', 'broke', 'sneaky', 'phone', 'rich'];
+const GUN_KEYS = [null, 'pistol', 'smg'];
+const HURT_FIGHT = { trembler: 0.03, brave: 0.9, broke: 0.3, sneaky: 0.45, phone: 0.2, rich: 0.5 };
+const GUN_CHANCE = { trembler: 0, brave: 0.5, broke: 0.1, sneaky: 0.3, phone: 0.1, rich: 0.3 };
+const npcTracers = [];
+for (let i = 0; i < 6; i++) {
+  const ln = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+    new THREE.LineBasicMaterial({ color: 0xffe9a0 })
+  );
+  ln.frustumCulled = false; ln.visible = false; scene.add(ln);
+  npcTracers.push({ line: ln, t: 0 });
+}
+
+// я управляю NPC, если офлайн / ещё не получил welcome / я хост комнаты
+function isNpcHost() {
+  return !(ws && ws.readyState === 1) || npcHostId == null || npcHostId === myId;
+}
+function pedIdx(ped) { return pedestrians.indexOf(ped); }
+function allActors() {
+  const a = [{ id: 'me', x: player.pos.x, z: player.pos.z, yaw: player.yaw }];
+  for (const r of remotes.values()) if (r.seen && !r.dead) a.push({ id: r.id, x: r.x, z: r.z, yaw: r.yaw });
+  return a;
+}
+function nearestActor(x, z, list) {
+  let best = null;
+  for (const a of (list || allActors())) {
+    const d = Math.hypot(a.x - x, a.z - z);
+    if (!best || d < best.d) best = { id: a.id, x: a.x, z: a.z, yaw: a.yaw, d };
+  }
+  return best;
+}
+function actorPos(id) {
+  if (id === 'me' || id == null) return player.pos;
+  const r = remotes.get(id);
+  return r && r.seen ? { x: r.x, z: r.z } : null;
+}
+function fightTarget(tid) {
+  if (tid === 'me') {
+    if (player.dead) return null;
+    const moving = !!(keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight']) || Math.abs(joyX) + Math.abs(joyY) > 0.2 || carDriving;
+    return { id: 'me', x: player.pos.x, z: player.pos.z, moving, seated: carDriving };
+  }
+  const r = remotes.get(tid);
+  if (!r || !r.seen || r.dead) return null;
+  return { id: tid, x: r.x, z: r.z, moving: Math.hypot(r.tx - r.x, r.tz - r.z) > 0.15, seated: r.seat != null };
+}
+
+// урон игроку от NPC: онлайн — через сервер (он рассылает hp всем), офлайн — напрямую
+function npcDamage(tid, dmg, dx, dz) {
+  const msg = { t: 'phit', dmg, dx: +dx.toFixed(2), dz: +dz.toFixed(2) };
+  if (tid === 'me') {
+    if (ws && ws.readyState === 1 && myId) { msg.target = myId; netSend(msg); }
+    else takePlayerDamage(dmg, dx, dz, 'Вас убил прохожий');
+  } else { msg.target = tid; netSend(msg); }
+}
+
+function npcShotFx(ped, sx, sy, sz, ex, ey, ez, type) {
+  const w = WEAPONS[type] || WEAPONS.pistol;
+  const t = npcTracers[npcTrIdx = (npcTrIdx + 1) % npcTracers.length];
+  const pa = t.line.geometry.attributes.position;
+  pa.setXYZ(0, sx, sy, sz); pa.setXYZ(1, ex, ey, ez); pa.needsUpdate = true;
+  t.line.visible = true; t.t = 0.06;
+  const d = Math.hypot(sx - player.pos.x, sz - player.pos.z);
+  const vol = w.vol * Math.max(0, 1 - d / 45);
+  if (vol > 0.01) shotSound(vol, w.dur);
+  spawnPuff(sx, sy, sz, 0, 0, 0, 0.3, 0.7, 0.07, 0xffd890, 1, true, 0);
+}
+function updateNpcFx(dt) {
+  for (const t of npcTracers) {
+    if (!t.line.visible) continue;
+    t.t -= dt;
+    if (t.t <= 0) t.line.visible = false;
+  }
+}
+// событие хоста всем остальным (реплики, выстрелы)
+function npcNet(e, ped, p, x) {
+  if (!ws || ws.readyState !== 1 || remotes.size === 0) return;
+  netSend({ t: 'nev', e, i: pedIdx(ped), p: p ? p.map(v => +v.toFixed(2)) : undefined, x });
+}
+function panicPeds(x, z, r, t, exclude = null) {
+  for (const ped of pedestrians) {
+    if (ped === exclude || (ped.state !== 'WALK' && ped.state !== 'IDLE')) continue;
+    if (!ped.model.rig.visible || Math.hypot(ped.pos.x - x, ped.pos.z - z) > r) continue;
+    ped.state = 'AVOID'; ped.stateTimer = t;
+    if (!ped.reaction.sprite.visible && Math.random() < 0.35) setReactionText(ped, pick(panicPhrases));
+  }
+}
+function snapPedToGraph(ped) {
+  let best = 0, bd = Infinity;
+  for (const n of pedNodes) {
+    const d = Math.hypot(n.x - ped.pos.x, n.z - ped.pos.z);
+    if (d < bd) { bd = d; best = n.id; }
+  }
+  ped.currentNode = best; ped.prevNode = -1; ped.targetNode = best;
+}
+
+// ---- бой ----
+function engage(ped, tid) {
+  if (!ped || ped.state === 'DEAD') return;
+  ensurePed(ped);
+  ped.hold = 0; ped.handsUp = false; ped.next = null; ped.fleeT = 0; ped.aimed = false; ped.afterHurt = null;
+  if (ped.baseSpeed) ped.speed = ped.baseSpeed;
+  ped.state = 'FIGHT'; ped.stateTimer = 1;
+  ped.fight = { tid: tid || 'me', t: 16, cd: 0.5 + Math.random() * 0.4, side: 1, sideT: 0, losT: 0, los: false, punchT: 0, hitDone: true, burst: 0 };
+  ped.drawn = !!ped.gun; ped.punching = false;
+  setReactionText(ped, pick(ped.gun ? ['Сам напросился!', 'Получай!', 'Не на того напал!'] : ['Ну всё, ты попал!', 'Иди сюда!', 'Сейчас получишь!']));
+}
+function endFight(ped) {
+  ped.fight = null; ped.drawn = false; ped.punching = false;
+  ped.state = 'WALK'; ped.stateTimer = 8 + Math.random() * 10;
+  snapPedToGraph(ped);
+}
+function npcShoot(ped, f, tgt, dist, ux, uz) {
+  const smg = ped.gun === 'smg';
+  if (smg) {
+    f.burst = (f.burst || 0) + 1;
+    if (f.burst >= 4) { f.burst = 0; f.cd = 1.1 + Math.random() * 0.5; } else f.cd = 0.14;
+  } else f.cd = 1.0 + Math.random() * 0.45;
+  let chance = Math.max(0.1, 0.68 - dist * 0.031);
+  if (tgt.moving) chance *= 0.7;
+  if (tgt.seated) chance *= 0.6;
+  const hit = Math.random() < chance;
+  const sx = ped.pos.x + ux * 0.6, sz = ped.pos.z + uz * 0.6, sy = 1.3;
+  let ex = tgt.x, ey = 0.9 + Math.random() * 0.8, ez = tgt.z;
+  if (!hit) { ex += (Math.random() - 0.5) * 3.2; ez += (Math.random() - 0.5) * 3.2; ey = 0.2 + Math.random() * 1.6; }
+  npcShotFx(ped, sx, sy, sz, ex, ey, ez, ped.gun);
+  npcNet('shot', ped, [sx, sy, sz, ex, ey, ez], ped.gun);
+  if (hit) npcDamage(f.tid, smg ? 5 : 8, ux, uz);
+  panicPeds(ped.pos.x, ped.pos.z, 12, 2.5, ped);
+}
+
+// ---- прицеливание игрока в NPC ----
+function pedAimedAt(ped, who) {
+  if (!ped || ped.hold > 0 || ped.state === 'DEAD' || ped.state === 'HURT' || ped.state === 'FIGHT') return;
+  ensurePed(ped); ped.faceId = who;
+  const P = ped.persona;
+  const pf = ped.gun ? ({ brave: 0.5, rich: 0.3, sneaky: 0.2 }[P] || 0) : (P === 'brave' ? 0.1 : 0);
+  if (pf && Math.random() < pf) { engage(ped, who); return; }
+  if (P === 'trembler' || P === 'broke' || P === 'sneaky') { ped.hold = 4; ped.handsUp = true; ped.next = null; setReactionText(ped, pick(['Не стреляй!', 'Ой-ой-ой!'])); }
+  else setReactionText(ped, P === 'brave' ? 'Ты серьёзно?' : P === 'phone' ? 'Эй, ты чего?!' : 'Это шутка?');
+}
+
+// ---- поза и анимация ----
+function showPedGun(ped, type) {
+  if (!type) { if (ped.gunG && ped.gunG.visible) ped.gunG.visible = false; return; }
+  if (!ped.gunG) {
+    const g = new THREE.Group();
+    g.position.set(0, -0.33, 0); g.rotation.x = -Math.PI / 2;
+    ped.model.rightArm.elbow.add(g);
+    ped.gunG = g; ped.gunShown = null;
+  }
+  if (ped.gunShown !== type) {
+    ped.gunG.clear();
+    const mesh = makeGun(type);
+    if (mesh) ped.gunG.add(mesh);
+    ped.gunShown = type;
+  }
+  ped.gunG.visible = true;
+}
+function pedPoseOverlay(ped, elapsed) {
+  const m = ped.model;
+  const armed = !!(ped.drawn && ped.gun && ped.state !== 'DEAD');
+  showPedGun(ped, armed ? ped.gun : null);
+  if (ped.state === 'DEAD') return;
+  if (armed) {
+    m.rightArm.shoulder.rotation.x = 1.5; m.rightArm.elbow.rotation.x = -0.05;
+    m.leftArm.shoulder.rotation.x = 1.15; m.leftArm.elbow.rotation.x = -0.75;
+  } else if (ped.punching) {
+    const ph = Math.sin(Math.min(1, Math.max(0, (elapsed - (ped.punchT0 || 0)) / 0.3)) * Math.PI);
+    m.rightArm.shoulder.rotation.x = ph * 1.55; m.rightArm.elbow.rotation.x = -0.15 * ph;
+    m.leftArm.shoulder.rotation.x = -ph * 0.4;
+    m.upperBody.rotation.y = -ph * 0.25;
+  } else if (Math.abs(m.upperBody.rotation.y) > 0.001) m.upperBody.rotation.y *= 0.8;
+}
+function animatePedWalk(ped, actualSpeed, dt, elapsed, i, fast) {
+  const m = ped.model;
+  if (actualSpeed > 0.18) {
+    ped.walkCycle += dt * 6.2 * Math.min(actualSpeed, fast ? 3.4 : 2.2);
+    const swing = Math.sin(ped.walkCycle) * (fast ? 0.78 : 0.56);
+    const kneeBendL = Math.max(0, -Math.sin(ped.walkCycle - 0.5)) * 0.65;
+    const kneeBendR = Math.max(0, Math.sin(ped.walkCycle - 0.5)) * 0.65;
+    m.leftLeg.hip.rotation.x = swing;
+    m.rightLeg.hip.rotation.x = -swing;
+    m.leftLeg.knee.rotation.x = kneeBendL;
+    m.rightLeg.knee.rotation.x = kneeBendR;
+    m.leftArm.shoulder.rotation.x = -swing * 0.65;
+    m.rightArm.shoulder.rotation.x = swing * 0.65;
+    m.leftArm.elbow.rotation.x = -0.22 - Math.max(0, swing) * 0.25;
+    m.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -swing) * 0.25;
+    m.rig.position.y = Math.abs(Math.cos(ped.walkCycle)) * 0.038;
+    m.upperBody.rotation.x = fast ? -0.14 : -0.04;
+    m.upperBody.rotation.z = Math.sin(ped.walkCycle) * 0.025;
+  } else {
+    const breath = Math.sin(elapsed * 2.2 + i) * 0.02;
+    m.leftLeg.hip.rotation.x *= 0.85;
+    m.rightLeg.hip.rotation.x *= 0.85;
+    m.leftLeg.knee.rotation.x *= 0.85;
+    m.rightLeg.knee.rotation.x *= 0.85;
+    m.leftArm.shoulder.rotation.x = m.leftArm.shoulder.rotation.x * 0.85 + breath;
+    m.rightArm.shoulder.rotation.x = m.rightArm.shoulder.rotation.x * 0.85 - breath;
+    m.leftArm.elbow.rotation.x = m.leftArm.elbow.rotation.x * 0.85 - 0.12;
+    m.rightArm.elbow.rotation.x = m.rightArm.elbow.rotation.x * 0.85 - 0.12;
+    m.rig.position.y *= 0.85;
+    m.upperBody.rotation.x *= 0.85;
+    m.upperBody.rotation.z *= 0.85;
+  }
+}
+
+// ---- сеть: хост шлёт снимки, остальные применяют ----
+function encodePeds() {
+  return pedestrians.map(p => {
+    const dead = p.state === 'DEAD', rig = p.model.rig;
+    const fl = (rig.visible ? 1 : 0) | (p.handsUp ? 2 : 0) | (p.drawn ? 4 : 0) | (p.punching ? 8 : 0) | (p.fleeT > 0 ? 16 : 0);
+    return [
+      +p.pos.x.toFixed(2), +p.pos.z.toFixed(2), +(dead ? rig.rotation.y : p.yaw).toFixed(2),
+      Math.max(0, PED_ST.indexOf(p.state)), fl, Math.max(0, Math.round(p.hp)),
+      PERSONA_KEYS.indexOf(p.persona), NAMES.indexOf(p.nm), GUN_KEYS.indexOf(p.gun || null),
+      +(dead ? p.pos.y : 0).toFixed(2), +(dead ? rig.rotation.x : 0).toFixed(2), +(dead ? rig.rotation.z : 0).toFixed(2)
+    ];
+  });
+}
+function netPedTick(dt) {
+  if (!ws || ws.readyState !== 1 || !isNpcHost() || remotes.size === 0) return;
+  pedNetT -= dt;
+  if (pedNetT > 0) return;
+  pedNetT = 0.1;
+  netSend({ t: 'npcs', d: encodePeds() });
+}
+function applyPedSnapshot(d) {
+  if (!Array.isArray(d)) return;
+  for (let i = 0; i < pedestrians.length && i < d.length; i++) {
+    const e = d[i], ped = pedestrians[i];
+    if (!Array.isArray(e) || e.length < 12) continue;
+    const st = PED_ST[e[3]] || 'WALK', fl = e[4] | 0;
+    ped.tx = e[0]; ped.tz = e[1]; ped.tyaw = e[2];
+    ped.netVis = !!(fl & 1); ped.handsUp = !!(fl & 2); ped.drawn = !!(fl & 4);
+    const punching = !!(fl & 8);
+    if (punching && !ped.punching) ped.punchT0 = clock.elapsedTime;
+    ped.punching = punching;
+    ped.fleeT = (fl & 16) ? 1 : 0;
+    ped.hp = e[5];
+    ped.persona = PERSONA_KEYS[e[6]] || ped.persona || 'trembler';
+    ped.nm = NAMES[e[7]] || ped.nm || 'Игрок';
+    ped.gun = GUN_KEYS[e[8]] || null;
+    ped.ty = e[9]; ped.rx = e[10]; ped.rz = e[11];
+    if (ped.baseSpeed == null) ped.baseSpeed = ped.speed;
+    if (ped.wallet == null) ped.wallet = 60;
+    if (ped.pressure == null) ped.pressure = 0;
+    if (!ped.netInit) { ped.netInit = true; ped.pos.set(e[0], 0, e[1]); ped.yaw = e[2]; }
+    if (st === 'DEAD' && ped.state !== 'DEAD') {
+      ped.state = 'DEAD'; ped.reaction.sprite.visible = false;
+      ped.pos.set(e[0], e[9], e[1]);
+      makePool(ped);
+      ped.ragdoll = { settled: false, limbPhase: Math.random() * 6, t0: clock.elapsedTime };
+    } else if (st !== 'DEAD' && ped.state === 'DEAD') {
+      ped.ragdoll = null; ped.state = st;
+      ped.pos.set(e[0], 0, e[1]); ped.yaw = e[2];
+      resetPedLimbs(ped);
+    } else ped.state = st;
+  }
+}
+function updatePedsClient(dt, elapsed) {
+  const k = Math.min(1, dt * 12);
+  for (let i = 0; i < pedestrians.length; i++) {
+    const ped = pedestrians[i], rig = ped.model.rig;
+    if (!ped.netInit) { if (rig.visible) rig.visible = false; continue; }
+    const vis = ped.netVis && i < activePedLimit;
+    if (rig.visible !== vis) rig.visible = vis;
+    if (!vis) { ped.pos.x = ped.tx; ped.pos.z = ped.tz; ped.yaw = ped.tyaw; continue; }
+    if (ped.reaction.sprite.visible) {
+      ped.reactionTimer -= dt;
+      if (ped.reactionTimer <= 0) ped.reaction.sprite.visible = false;
+    }
+    const px = ped.pos.x, pz = ped.pos.z;
+    if (Math.hypot(ped.tx - px, ped.tz - pz) > 5) { ped.pos.x = ped.tx; ped.pos.z = ped.tz; }
+    else { ped.pos.x += (ped.tx - px) * k; ped.pos.z += (ped.tz - pz) * k; }
+
+    if (ped.state === 'DEAD') {
+      ped.pos.y += (ped.ty - ped.pos.y) * k;
+      rig.rotation.x += (ped.rx - rig.rotation.x) * k;
+      rig.rotation.z += (ped.rz - rig.rotation.z) * k;
+      rig.rotation.y = lerpAngle(rig.rotation.y, ped.tyaw, k);
+      const gl = Math.abs(Math.sin(Math.abs(ped.rx) > Math.abs(ped.rz) ? rig.rotation.x : rig.rotation.z)) * 0.26;
+      rig.position.set(ped.pos.x, ped.pos.y + gl, ped.pos.z);
+      const rd = ped.ragdoll;
+      if (rd) { rd.settled = elapsed - rd.t0 > 1.2; ragdollLimbs(ped, rd); }
+      continue;
+    }
+
+    ped.yaw = lerpAngle(ped.yaw, ped.tyaw, k);
+    rig.position.set(ped.pos.x, 0, ped.pos.z);
+    rig.rotation.y = ped.yaw;
+    const sp = Math.hypot(ped.pos.x - px, ped.pos.z - pz) / Math.max(dt, 0.001);
+    if (ped.state === 'HURT') {
+      ped.model.upperBody.rotation.x = THREE.MathUtils.lerp(ped.model.upperBody.rotation.x, -0.25, Math.min(1, dt * 8));
+    } else {
+      animatePedWalk(ped, sp, dt, elapsed, i, ped.state === 'FIGHT' || ped.fleeT > 0);
+    }
+    pedPoseOverlay(ped, elapsed);
+  }
+}
+// когда я становлюсь хостом (прежний вышел): подхватываем NPC с текущих позиций
+function onBecomeHost() {
+  for (const ped of pedestrians) {
+    ensurePed(ped);
+    if (ped.wallet == null) ped.wallet = 60;
+    if (ped.baseSpeed == null) ped.baseSpeed = ped.speed;
+    if (ped.pressure == null) ped.pressure = 0;
+    ped.fight = null; ped.afterHurt = null; ped.hold = 0; ped.handsUp = false; ped.fleeT = 0; ped.punching = false;
+    ped.velX = ped.velY = ped.velZ = 0;
+    if (ped.state === 'DEAD') {
+      const rg = ped.model.rig.rotation;
+      const ax = Math.abs(rg.z) > Math.abs(rg.x) ? 'z' : 'x';
+      ped.ragdoll = { fallAxis: ax, targetFall: ax === 'z' ? rg.z : rg.x, fallVel: 0, spinVel: 0, settled: true, limbPhase: 0 };
+    } else {
+      if (ped.state === 'FIGHT') ped.state = 'WALK';
+      ped.stateTimer = 6 + Math.random() * 8;
+      snapPedToGraph(ped);
+    }
+  }
+}
 
 function makeReactionSprite() {
   const canvas = document.createElement('canvas');
@@ -1915,7 +2235,7 @@ function makeReactionSprite() {
   return { sprite, canvas, ctx, tex };
 }
 
-function setReactionTextLocal(ped, text) {
+function setReactionText(ped, text, noNet = false) {
   const r = ped.reaction;
   const { ctx, canvas, tex, sprite } = r;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1935,10 +2255,7 @@ function setReactionTextLocal(ped, text) {
   tex.needsUpdate = true;
   sprite.visible = true;
   ped.reactionTimer = 1.65;
-}
-function setReactionText(ped, text) {
-  setReactionTextLocal(ped, text);
-  if (npcHost && ws && ws.readyState === 1 && remotes.size > 0) netSend({ t: 'ns', i: ped.idx, x: String(text).slice(0, 40) });
+  if (!noNet && isNpcHost()) npcNet('say', ped, null, text);
 }
 
 function isPointHiddenFromPlayer(x, z, playerPos, playerYaw, minDistance = 24) {
@@ -1964,9 +2281,10 @@ function isSpotClearOfPeople(x, z, excludePed = null) {
   return !collidesAt(x, z, 0.32);
 }
 
-function pickHiddenSpawnNode(playerPos, playerYaw, excludePed = null) {
+function pickHiddenSpawnNode(playerPos, playerYaw, excludePed = null, others = null) {
   const candidates = pedNodes.filter(n =>
-    isHiddenFromAll(n.x, n.z, 23, playerPos, playerYaw) &&
+    isPointHiddenFromPlayer(n.x, n.z, playerPos, playerYaw, 23) &&
+    (!others || others.every(a => isPointHiddenFromPlayer(n.x, n.z, a, a.yaw, 23))) &&
     isSpotClearOfPeople(n.x, n.z, excludePed)
   );
   if (candidates.length > 0) {
@@ -2022,7 +2340,7 @@ function resetPedLimbs(ped) {
 }
 
 function respawnPedestrianHidden(ped, playerPos, playerYaw) {
-  const nextSpawn = pickHiddenSpawnNode(playerPos, playerYaw, ped);
+  const nextSpawn = pickHiddenSpawnNode(playerPos, playerYaw, ped, allActors());
   ped.pos.set(nextSpawn.x, 0, nextSpawn.z);
   ped.velX = 0;
   ped.velY = 0;
@@ -2036,11 +2354,9 @@ function respawnPedestrianHidden(ped, playerPos, playerYaw) {
   ped.reactionTimer = 0;
   ped.reaction.sprite.visible = false;
   ped.ragdoll = null;
-  ped.fight = null; ped.atkT = 0; ped.fleeAfter = false; ped.hold = 0; ped.handsUp = false;
-  ped.fleeT = 0; ped.next = null; ped.aimed = false; ped.robbed = false;
+  ped.persona = null; ped.fight = null; ped.drawn = false; ped.punching = false; ped.afterHurt = null;
+  ped.hold = 0; ped.handsUp = false; ped.fleeT = 0; ped.robbed = false; ped.aimed = false; ped.pressure = 0;
   if (ped.baseSpeed) ped.speed = ped.baseSpeed;
-  if (ped.wallet0 != null) ped.wallet = ped.wallet0;
-  if (ped.gun) ped.gun.visible = false;
   ped.model.rig.visible = true;
   resetPedLimbs(ped);
   ped.model.rig.position.copy(ped.pos);
@@ -2076,10 +2392,7 @@ function initPedestrians() {
       reactionTimer: 0,
       goalTag: i % 4 === 0 ? 'club' : 'stroll',
       headYaw: 0,
-      ragdoll: null,
-      idx: i,
-      fight: null,
-      atkT: 0
+      ragdoll: null
     };
     ped.targetNode = chooseNextNode(ped);
     const tNode = pedNodes[ped.targetNode];
@@ -2145,44 +2458,8 @@ function applyPunchHit() {
 
   const kbX = -Math.sin(player.yaw);
   const kbZ = -Math.cos(player.yaw);
-  if (!npcHost) {
-    spawnBlood(bestPed.pos.x, 1.4, bestPed.pos.z, kbX, kbZ, 5);
-    netSend({ t: 'nh', i: bestPed.idx, d: 25, dx: +kbX.toFixed(2), dz: +kbZ.toFixed(2), k: 'p' });
-    return;
-  }
-  punchPed(bestPed, 25, kbX, kbZ);
-  if (bestPed.state !== 'DEAD') npcProvoke(bestPed, '@');
-}
-
-function punchPed(ped, dmg, kbX, kbZ) {
-  ped.hp -= dmg;
-  spawnBlood(ped.pos.x, 1.4, ped.pos.z, kbX, kbZ, 5);
-
-  if (ped.hp > 0) {
-    ped.state = 'HURT';
-    ped.stateTimer = 1.15;
-    ped.velX = kbX * 4.2;
-    ped.velZ = kbZ * 4.2;
-    ped.model.upperBody.rotation.x = -0.32;
-    ped.model.head.rotation.x = 0.25;
-    setReactionText(ped, hurtPhrases[Math.floor(Math.random() * hurtPhrases.length)]);
-  } else {
-    ped.state = 'DEAD'; makePool(ped);
-    ped.reaction.sprite.visible = false;
-    ped.velX = kbX * 6.4;
-    ped.velY = 3.1;
-    ped.velZ = kbZ * 6.4;
-    const fallSign = (Math.abs(kbX) > Math.abs(kbZ)) ? (kbX >= 0 ? -1 : 1) : (kbZ >= 0 ? 1 : -1);
-    ped.ragdoll = {
-      fallAxis: Math.abs(kbX) > Math.abs(kbZ) ? 'z' : 'x',
-      targetFall: fallSign * (Math.PI * 0.48),
-      fallVel: fallSign * 5.8,
-      spinVel: (Math.random() - 0.5) * 4.5,
-      settled: false,
-      limbPhase: Math.random() * 6
-    };
-    npcOnDeath(ped, kbX, kbZ);
-  }
+  spawnBlood(bestPed.pos.x, 1.4, bestPed.pos.z, kbX, kbZ, 5);
+  hurtPed(bestPed, 25, kbX, kbZ, 'me', true);
 }
 
 document.querySelector('#punchBtn').addEventListener('click', (e) => {
@@ -2481,6 +2758,10 @@ function updateRagdoll(ped, dt) {
   const groundLift = Math.abs(Math.sin(rd.fallAxis === 'x' ? ped.model.rig.rotation.x : ped.model.rig.rotation.z)) * 0.26;
   ped.model.rig.position.set(ped.pos.x, ped.pos.y + groundLift, ped.pos.z);
 
+  ragdollLimbs(ped, rd);
+}
+
+function ragdollLimbs(ped, rd) {
   const damp = rd.settled ? 0.9 : 0.96;
   const flop = rd.settled ? 0 : Math.sin(rd.limbPhase + ped.pos.y * 8) * 0.25;
   ped.model.leftLeg.hip.rotation.x = ped.model.leftLeg.hip.rotation.x * damp + 0.35 * (1 - damp) + flop;
@@ -2495,455 +2776,37 @@ function updateRagdoll(ped, dt) {
   ped.model.head.rotation.x = ped.model.head.rotation.x * damp + 0.35 * (1 - damp);
 }
 
-// =========================================================
-// v23. НПС: ОТПОР, ОРУЖИЕ И СИНХРОНИЗАЦИЯ МЕЖДУ ИГРОКАМИ
-// Хост (первый игрок комнаты) считает всех НПС. Остальные получают лёгкие снимки (~5 раз/с, только изменения)
-// и показывают копии. Сервер ничего не считает, только пересылает. Если хост вышел, НПС берёт следующий игрок.
-// =========================================================
-const FIGHT_CHANCE = { brave: 0.9, rich: 0.35, sneaky: 0.5, broke: 0.35, phone: 0.1, trembler: 0 };
-const ARMED_CHANCE = { brave: 0.4, rich: 0.35, sneaky: 0.4, broke: 0.12, phone: 0.1, trembler: 0 };
-const FIGHT_LINES = ['Ну всё, ты напросился!', 'Получай!', 'Сейчас ты у меня!', 'Думаешь, я боюсь?!'];
-const ARMED_LINES = ['Я тоже вооружён!', 'Брось ствол!', 'Ты нарвался!'];
-
-function refreshAnchors() {
-  _anchors.length = 0;
-  _anchors.push({ x: player.pos.x, z: player.pos.z, yaw: player.yaw });
-  for (const r of remotes.values()) if (r.seen) _anchors.push({ x: r.x, z: r.z, yaw: r.yaw });
-}
-function isHiddenFromAll(x, z, minD, fbPos, fbYaw) {
-  if (_anchors.length === 0) return isPointHiddenFromPlayer(x, z, fbPos, fbYaw, minD);
-  for (const a of _anchors) if (!isPointHiddenFromPlayer(x, z, a, a.yaw, minD)) return false;
-  return true;
-}
-function nearestAnchor(x, z) {
-  let bd = Infinity;
-  for (const a of _anchors) {
-    const d = Math.hypot(a.x - x, a.z - z);
-    if (d < bd) { bd = d; _anc.x = a.x; _anc.z = a.z; }
-  }
-  if (bd === Infinity) { _anc.x = player.pos.x; _anc.z = player.pos.z; bd = Math.hypot(_anc.x - x, _anc.z - z); }
-  _anc.d = bd;
-  return _anc;
-}
-function netOnline() { return !!(ws && ws.readyState === 1 && myId); }
-
-// ---------- анимации ----------
-function pedWalkAnim(ped, actualSpeed, dt, elapsed, i) {
-  const m = ped.model;
-  if (actualSpeed > 0.18) {
-    ped.walkCycle += dt * 6.2 * Math.min(actualSpeed, 2.2);
-    const swing = Math.sin(ped.walkCycle) * 0.56;
-    const kneeBendL = Math.max(0, -Math.sin(ped.walkCycle - 0.5)) * 0.65;
-    const kneeBendR = Math.max(0, Math.sin(ped.walkCycle - 0.5)) * 0.65;
-    m.leftLeg.hip.rotation.x = swing;
-    m.rightLeg.hip.rotation.x = -swing;
-    m.leftLeg.knee.rotation.x = kneeBendL;
-    m.rightLeg.knee.rotation.x = kneeBendR;
-    m.leftArm.shoulder.rotation.x = -swing * 0.65;
-    m.rightArm.shoulder.rotation.x = swing * 0.65;
-    m.leftArm.elbow.rotation.x = -0.22 - Math.max(0, swing) * 0.25;
-    m.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -swing) * 0.25;
-    m.rig.position.y = Math.abs(Math.cos(ped.walkCycle)) * 0.038;
-    m.upperBody.rotation.x = -0.04;
-    m.upperBody.rotation.z = Math.sin(ped.walkCycle) * 0.025;
-  } else {
-    const breath = Math.sin(elapsed * 2.2 + i) * 0.02;
-    m.leftLeg.hip.rotation.x *= 0.85;
-    m.rightLeg.hip.rotation.x *= 0.85;
-    m.leftLeg.knee.rotation.x *= 0.85;
-    m.rightLeg.knee.rotation.x *= 0.85;
-    m.leftArm.shoulder.rotation.x = m.leftArm.shoulder.rotation.x * 0.85 + breath;
-    m.rightArm.shoulder.rotation.x = m.rightArm.shoulder.rotation.x * 0.85 - breath;
-    m.leftArm.elbow.rotation.x = m.leftArm.elbow.rotation.x * 0.85 - 0.12;
-    m.rightArm.elbow.rotation.x = m.rightArm.elbow.rotation.x * 0.85 - 0.12;
-    m.rig.position.y *= 0.85;
-    m.upperBody.rotation.x *= 0.85;
-    m.upperBody.rotation.z *= 0.85;
-  }
-}
-function ensurePedGun(ped) {
-  if (ped.gun) return ped.gun;
-  const g = makeGun('pistol');
-  if (!g) return null;
-  g.position.set(0, -0.36, -0.02); g.rotation.x = -Math.PI / 2; g.visible = false;
-  ped.model.rightArm.elbow.add(g);
-  ped.gun = g;
-  return g;
-}
-function pedFightPose(ped, armedFight, atk) {
-  const m = ped.model;
-  if (armedFight) {
-    const g = ensurePedGun(ped); if (g) g.visible = true;
-    m.rightArm.shoulder.rotation.x = 1.5 + (atk > 0 ? 0.18 : 0); m.rightArm.elbow.rotation.x = 0;
-    m.leftArm.shoulder.rotation.x = 1.25; m.leftArm.elbow.rotation.x = -0.3;
-  } else {
-    if (ped.gun) ped.gun.visible = false;
-    m.leftArm.shoulder.rotation.x = 0.9; m.leftArm.elbow.rotation.x = -1.1;
-    if (atk > 0) {
-      const p = Math.min(1, 1 - atk / 0.32);
-      m.rightArm.shoulder.rotation.x = Math.sin(p * Math.PI) * 1.75; m.rightArm.elbow.rotation.x = -0.2;
-    } else { m.rightArm.shoulder.rotation.x = 0.8; m.rightArm.elbow.rotation.x = -1.2; }
-  }
-}
-
-// ---------- трассеры выстрелов НПС ----------
-const npcTracers = [];
-function npcTracer(x0, y0, z0, x1, y1, z1) {
-  let t = npcTracers.find(o => o.life <= 0);
-  if (!t) {
-    if (npcTracers.length >= 6) return;
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe9a0 }));
-    line.frustumCulled = false; line.visible = false; scene.add(line);
-    t = { line, life: 0 }; npcTracers.push(t);
-  }
-  const pa = t.line.geometry.attributes.position;
-  pa.setXYZ(0, x0, y0, z0); pa.setXYZ(1, x1, y1, z1); pa.needsUpdate = true;
-  t.line.visible = true; t.life = 0.06;
-}
-function updateNpcTracers(dt) {
-  for (const t of npcTracers) if (t.life > 0) { t.life -= dt; if (t.life <= 0) t.line.visible = false; }
-}
-// выстрел НПС: звук, вспышка, трассер (у хоста сразу, у остальных по сетевому событию)
-function npcShotFx(ped, tx, tz, hit, remote) {
-  const x = ped.pos.x, z = ped.pos.z, d = Math.hypot(x - player.pos.x, z - player.pos.z), w = WEAPONS.pistol;
-  shotSound(w.vol * 0.8 * Math.max(0, 1 - d / 45), w.dur);
-  spawnPuff(x - Math.sin(ped.yaw) * 0.5, 1.3, z - Math.cos(ped.yaw) * 0.5, 0, 0.1, 0, 0.12, 0.5, 0.25, 0xffd070, 0.8, true, 0);
-  npcTracer(x - Math.sin(ped.yaw) * 0.5, 1.3, z - Math.cos(ped.yaw) * 0.5, tx, hit ? 1.2 : 0.9, tz);
-  if (!remote && npcHost && netOnline() && remotes.size > 0) netSend({ t: 'nsh', i: ped.idx, tx: +tx.toFixed(1), tz: +tz.toFixed(1), h: hit ? 1 : 0 });
-}
-
-// ---------- отпор ----------
-const _fp = { x: 0, z: 0, seated: false };
-function fightTarget(key) {
-  if (key === '@') {
-    if (player.dead) return null;
-    _fp.x = player.pos.x; _fp.z = player.pos.z; _fp.seated = !!carDriving; return _fp;
-  }
-  const r = remotes.get(key);
-  if (!r || !r.seen || r.dead) return null;
-  _fp.x = r.x; _fp.z = r.z; _fp.seated = r.seat != null; return _fp;
-}
-function npcHurtPlayer(key, dmg, dx, dz) {
-  dmg = Math.round(dmg);
-  if (key === '@') {
-    if (cinematic || player.dead) return;
-    if (!netOnline()) { takePlayerDamage(dmg, dx, dz, 'Вас убил прохожий'); return; }
-    netSend({ t: 'nhit', target: myId, dmg, dx: +dx.toFixed(2), dz: +dz.toFixed(2) });
-    return;
-  }
-  netSend({ t: 'nhit', target: key, dmg, dx: +dx.toFixed(2), dz: +dz.toFixed(2) });
-}
-function startFight(ped, key) {
-  ensurePed(ped);
-  ped.fight = { tgt: key, t: 22, cd: 0.45, aim: 0.5, hit: true, stuck: 0 };
-  ped.hold = 0; ped.handsUp = false; ped.fleeT = 0; ped.next = null; ped.fleeAfter = false;
-  if (ped.baseSpeed) ped.speed = ped.baseSpeed;
-  if (ped.state !== 'HURT') ped.state = 'FIGHT';
-  ped.stateTimer = 1;
-  if (ped.armed) ensurePedGun(ped);
-  if (!ped.reaction.sprite.visible || Math.random() < 0.5) setReactionText(ped, pick(ped.armed ? ARMED_LINES : FIGHT_LINES));
-}
-function endFight(ped) {
-  ped.fight = null; ped.atkT = 0;
-  if (ped.gun) ped.gun.visible = false;
-  if (ped.state === 'FIGHT') { ped.state = 'WALK'; ped.stateTimer = 8 + Math.random() * 10; }
-}
-// НПС тронули (удар, выстрел, ограбление): одни дают отпор, другие убегают
-function npcProvoke(ped, key) {
-  if (!npcHost || ped.state === 'DEAD') return;
-  ensurePed(ped);
-  if (ped.fight) { ped.fight.tgt = key; ped.fight.t = 22; return; }
-  if (Math.random() < (FIGHT_CHANCE[ped.persona] || 0)) {
-    startFight(ped, key);
-    for (const o of pedestrians) {   // свидетели: вооружённые и смелые иногда вступаются
-      if (o === ped || o.fight || o.state === 'DEAD' || o.state === 'HURT' || !o.model.rig.visible) continue;
-      if (Math.hypot(o.pos.x - ped.pos.x, o.pos.z - ped.pos.z) > 9) continue;
-      ensurePed(o);
-      if ((o.armed || o.persona === 'brave') && Math.random() < 0.2) startFight(o, key);
-    }
-  } else ped.fleeAfter = true;
-}
-function provokeAny(ped) {
-  if (npcHost) npcProvoke(ped, '@'); else npcAct(ped, { pv: 1 });
-}
-function npcScare(x, z, r, t) {
-  for (const ped of pedestrians) {
-    if (ped.state !== 'WALK' && ped.state !== 'IDLE') continue;
-    if (!ped.model.rig.visible || Math.hypot(ped.pos.x - x, ped.pos.z - z) > r) continue;
-    ped.state = 'AVOID'; ped.stateTimer = t;
-    if (!ped.reaction.sprite.visible && Math.random() < 0.5) setReactionText(ped, panicPhrases[Math.floor(Math.random() * panicPhrases.length)]);
-  }
-}
-function npcOnDeath(ped, kx, kz) {
-  ped.fight = null; ped.atkT = 0; ped.fleeAfter = false;
-  if (ped.gun) ped.gun.visible = false;
-  if (npcHost && netOnline() && remotes.size > 0) netSend({ t: 'nd', i: ped.idx, kx: +(+kx).toFixed(2), kz: +(+kz).toFixed(2) });
-}
-
-function stepFight(ped, dt, elapsed, i) {
-  const f = ped.fight;
-  if (!f) { ped.state = 'WALK'; return false; }
-  const tp = fightTarget(f.tgt);
-  f.t -= dt;
-  if (!tp || f.t <= 0) { endFight(ped); return false; }
-  const dx = tp.x - ped.pos.x, dz = tp.z - ped.pos.z, d = Math.hypot(dx, dz) || 0.001;
-  if (d > 40) { endFight(ped); return false; }
-  const nx = dx / d, nz = dz / d;
-  ped.yaw = lerpAngle(ped.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 10));
-  ped.headYaw = 0;
-
-  let want = 0, los = true;
-  if (ped.armed) {
-    los = d < 30 && rayWall({ x: ped.pos.x, y: 1.4, z: ped.pos.z }, { x: nx, y: 0, z: nz }, d, 0.3) >= d - 0.4;
-    if (d > 13 || !los) want = 1; else if (d < 4) want = -1;
-  } else if (d > 1.2) want = 1;
-  const spd = ped.armed ? 2.4 : 3.9;
-  let moveX = nx * want * spd, moveZ = nz * want * spd;
-  for (const o of pedestrians) {
-    if (o === ped || o.state === 'DEAD' || !o.model.rig.visible) continue;
-    const ox = ped.pos.x - o.pos.x, oz = ped.pos.z - o.pos.z, od = Math.hypot(ox, oz);
-    if (od > 0.001 && od < 1.0) { const p = (1 - od) * 1.35; moveX += (ox / od) * p; moveZ += (oz / od) * p; }
-  }
-  const actual = Math.hypot(moveX, moveZ);
-  if (actual > 0.03) {
-    const nxp = THREE.MathUtils.clamp(ped.pos.x + moveX * dt, -108.5, 108.5);
-    const nzp = THREE.MathUtils.clamp(ped.pos.z + moveZ * dt, -108.5, 108.5);
-    let moved = false;
-    if (!collidesAt(nxp, ped.pos.z, 0.28)) { ped.pos.x = nxp; moved = true; }
-    if (!collidesAt(ped.pos.x, nzp, 0.28)) { ped.pos.z = nzp; moved = true; }
-    if (want !== 0 && !moved) f.stuck += dt; else f.stuck = 0;
-    if (f.stuck > 2.5) { endFight(ped); return false; }
-  }
-
-  f.cd -= dt; if (f.aim > 0) f.aim -= dt;
-  if (ped.armed) {
-    if (f.cd <= 0 && f.aim <= 0 && los && d < 28) {
-      f.cd = 0.7 + Math.random() * 0.5; ped.atkT = 0.14;
-      const hit = Math.random() < Math.max(0.12, 0.6 - d * 0.022);
-      npcShotFx(ped, hit ? tp.x : tp.x + (Math.random() - 0.5) * 3, hit ? tp.z : tp.z + (Math.random() - 0.5) * 3, hit, false);
-      if (hit) npcHurtPlayer(f.tgt, 7 + Math.random() * 4, nx, nz);
-    }
-  } else {
-    if (d < 1.55 && f.cd <= 0 && !tp.seated) { f.cd = 0.95; ped.atkT = 0.32; f.hit = false; }
-    if (ped.atkT > 0 && !f.hit && ped.atkT < 0.17) {
-      f.hit = true;
-      if (d < 1.9 && !tp.seated) npcHurtPlayer(f.tgt, 6 + Math.random() * 4, nx, nz);
-    }
-  }
-  if (ped.atkT > 0) ped.atkT -= dt;
-
-  ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
-  ped.model.rig.rotation.y = ped.yaw;
-  ped.model.head.rotation.y = 0;
-  pedWalkAnim(ped, actual, dt, elapsed, i);
-  pedFightPose(ped, !!ped.armed, ped.atkT);
-  return true;
-}
-
-// ---------- действия других игроков над НПС (приходят хосту) ----------
-function npcOnHit(m) {
-  if (!npcHost) return;
-  const ped = pedestrians[m.i];
-  if (!ped || ped.state === 'DEAD') return;
-  const dmg = Math.max(1, Math.min(9999, Number(m.d) || 1)), dx = +m.dx || 0, dz = +m.dz || 0;
-  if (m.k === 'p') punchPed(ped, Math.min(dmg, 40), dx, dz); else hurtPedLocal(ped, dmg, dx, dz);
-  if (ped.state !== 'DEAD') npcProvoke(ped, String(m.from));
-}
-function npcOnAct(m) {
-  if (!npcHost) return;
-  const ped = pedestrians[m.i];
-  if (!ped || ped.state === 'DEAD' || ped.state === 'HURT') return;
-  ensurePed(ped);
-  if (m.pv) { npcProvoke(ped, String(m.from)); return; }
-  if (ped.fight) return;
-  if (m.x) setReactionText(ped, String(m.x).slice(0, 30));
-  ped.hold = Math.max(0, Math.min(60, Number(m.h) || 0));
-  ped.handsUp = !!m.u; ped.next = m.n ? 'flee' : null;
-  if (ped.hold > 0) { ped.state = 'IDLE'; ped.stateTimer = 0.6; }
-}
-// не-хост сообщает хосту, что сделал с НПС (разговор, ограбление, прицел)
-function npcAct(ped, extra) {
-  if (npcHost || !netOnline()) return;
-  const e = extra || {};
-  netSend({
-    t: 'na', i: ped.idx,
-    h: +(e.hold != null ? e.hold : (ped.hold || 0)).toFixed(1),
-    u: (e.up != null ? e.up : ped.handsUp) ? 1 : 0,
-    n: ped.next === 'flee' ? 1 : 0,
-    pv: e.pv ? 1 : 0,
-    x: e.say || ''
-  });
-}
-
-// ---------- снимки: хост -> остальные ----------
-let npcSnapT = 0, npcFullT = 0, npcForceFull = true;
-function pedFlags(p) {
-  return (p.handsUp && p.hold > 0 ? 1 : 0) | (p.armed ? 2 : 0) | (p.atkT > 0 ? 4 : 0) | (p.fight && p.armed ? 8 : 0);
-}
-function npcSnapTick(dt) {
-  npcSnapT -= dt; npcFullT -= dt;
-  if (npcSnapT > 0) return;
-  npcSnapT = 0.2;
-  if (!netOnline() || remotes.size === 0) { npcForceFull = true; return; }
-  const full = npcForceFull || npcFullT <= 0;
-  if (full) { npcFullT = 1.5; npcForceFull = false; }
-  const out = [];
-  for (let i = 0; i < pedestrians.length; i++) {
-    const p = pedestrians[i];
-    let st = (i >= activePedLimit || !p.model.rig.visible) ? 5 : PED_ST.indexOf(p.state);
-    if (st < 0) st = 0;
-    const e = st === 5 ? [i, 0, 0, 0, 5, 0, 0]
-      : [i, Math.round(p.pos.x * 20), Math.round(p.pos.z * 20), Math.round(p.yaw * 20), st, Math.max(0, Math.ceil(p.hp)), pedFlags(p)];
-    const k = e.join(',');
-    if (!full && p.snapKey === k) continue;
-    p.snapKey = k;
-    out.push(e);
-  }
-  if (out.length) netSend({ t: 'np', p: out });
-}
-
-// ---------- копии у остальных игроков ----------
-function puppetDie(ped, kx, kz) {
-  if (ped.state === 'DEAD') return;
-  if (kx == null || kz == null) { kx = -Math.sin(ped.yaw); kz = -Math.cos(ped.yaw); }
-  ped.state = 'DEAD'; ped.hp = 0; makePool(ped); ped.reaction.sprite.visible = false;
-  ped.velX = kx * 5; ped.velY = 3.1; ped.velZ = kz * 5;
-  if (ped.gun) ped.gun.visible = false;
-  const sign = Math.abs(kx) > Math.abs(kz) ? (kx >= 0 ? -1 : 1) : (kz >= 0 ? 1 : -1);
-  ped.ragdoll = { fallAxis: Math.abs(kx) > Math.abs(kz) ? 'z' : 'x', targetFall: sign * Math.PI * 0.48, fallVel: sign * 5.8, spinVel: (Math.random() - 0.5) * 4.5, settled: false, limbPhase: Math.random() * 6 };
-}
-function puppetRevive(ped) {
-  ped.state = 'WALK'; ped.ragdoll = null; ped.velX = ped.velY = ped.velZ = 0; ped.pos.y = 0;
-  resetPedLimbs(ped);
-}
-function npcApplySnap(list) {
-  if (npcHost) return;
-  for (const e of list) {
-    const ped = pedestrians[e[0]];
-    if (!ped) continue;
-    const st = e[4];
-    ped.pst = st;
-    if (st === 5) {
-      if (ped.state === 'DEAD') puppetRevive(ped);
-      ped.pseen = false; ped.model.rig.visible = false;
-      continue;
-    }
-    ped.tx = e[1] / 20; ped.tz = e[2] / 20; ped.tyaw = e[3] / 20; ped.hp = e[5]; ped.fl = e[6];
-    if (e[6] & 2) ped.armed = true;
-    if (!ped.pseen) { ped.pseen = true; ped.pos.set(ped.tx, 0, ped.tz); ped.yaw = ped.tyaw; ped.pspd = 0; }
-    if (st === 4) { puppetDie(ped); continue; }
-    if (ped.state === 'DEAD') { puppetRevive(ped); ped.pos.set(ped.tx, 0, ped.tz); }
-    const ns = PED_ST[st];
-    if (ns === 'HURT' && ped.state !== 'HURT') { ped.model.upperBody.rotation.x = -0.3; ped.model.head.rotation.x = 0.25; }
-    ped.state = ns;
-  }
-}
-function updatePuppets(dt, elapsed) {
-  for (let i = 0; i < pedestrians.length; i++) {
-    const ped = pedestrians[i];
-    if (i >= activePedLimit || ped.pst === 5 || !ped.pseen) {
-      if (ped.model.rig.visible) ped.model.rig.visible = false;
-      if (ped.pool) { scene.remove(ped.pool); ped.pool = null; }
-      continue;
-    }
-    if (!ped.model.rig.visible) ped.model.rig.visible = true;
-    if (ped.reaction.sprite.visible) {
-      ped.reactionTimer -= dt;
-      if (ped.reactionTimer <= 0) ped.reaction.sprite.visible = false;
-    }
-    if (ped.state === 'DEAD') { updateRagdoll(ped, dt); continue; }
-
-    const k = Math.min(1, dt * 9);
-    const dx = ped.tx - ped.pos.x, dz = ped.tz - ped.pos.z;
-    let spd = 0;
-    if (Math.hypot(dx, dz) > 6) { ped.pos.x = ped.tx; ped.pos.z = ped.tz; }
-    else {
-      const px = ped.pos.x, pz = ped.pos.z;
-      ped.pos.x += dx * k; ped.pos.z += dz * k;
-      spd = Math.hypot(ped.pos.x - px, ped.pos.z - pz) / Math.max(dt, 0.001);
-    }
-    ped.pspd = (ped.pspd || 0) * 0.6 + spd * 0.4;
-    ped.yaw = lerpAngle(ped.yaw, ped.tyaw, Math.min(1, dt * 10));
-    ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
-    ped.model.rig.rotation.y = ped.yaw;
-    ped.model.head.rotation.y = 0;
-    pedWalkAnim(ped, ped.pspd, dt, elapsed, i);
-
-    const fl = ped.fl | 0;
-    if (ped.state === 'HURT') {
-      ped.model.upperBody.rotation.x = THREE.MathUtils.lerp(ped.model.upperBody.rotation.x, -0.04, Math.min(1, dt * 5));
-    }
-    if (ped.state === 'FIGHT') {
-      if ((fl & 4) && !ped.patk) ped.atkT = (fl & 8) ? 0.14 : 0.32;
-      ped.patk = !!(fl & 4);
-      if (ped.atkT > 0) ped.atkT -= dt;
-      pedFightPose(ped, !!(fl & 8), ped.atkT);
-    } else {
-      if (ped.gun) ped.gun.visible = false;
-      ped.patk = false;
-      if (fl & 1) {
-        const m = ped.model, tr = Math.sin(performance.now() * 0.03) * 0.05;
-        m.leftArm.shoulder.rotation.x = 2.7 + tr; m.rightArm.shoulder.rotation.x = 2.7 - tr;
-        m.leftArm.elbow.rotation.x = -0.35; m.rightArm.elbow.rotation.x = -0.35;
-      }
-    }
-  }
-}
-
-// ---------- смена хоста ----------
-function npcSetHost(h) {
-  if (h === npcHost) return;
-  npcHost = h;
-  refreshAnchors();
-  for (const ped of pedestrians) {
-    ped.fight = null; ped.atkT = 0; ped.hold = 0; ped.handsUp = false; ped.fleeT = 0; ped.next = null; ped.fleeAfter = false;
-    if (ped.gun) ped.gun.visible = false;
-    if (h) {
-      if (ped.baseSpeed) ped.speed = ped.baseSpeed;
-      if (ped.state === 'DEAD') continue;
-      if (ped.pst === 5 || !ped.pseen) { respawnPedestrianHidden(ped, player.pos, player.yaw); continue; }
-      let bi = 0, bd = Infinity;
-      for (const n of pedNodes) { const d = Math.hypot(n.x - ped.pos.x, n.z - ped.pos.z); if (d < bd) { bd = d; bi = n.id; } }
-      ped.currentNode = bi; ped.prevNode = -1; ped.targetNode = chooseNextNode(ped);
-      ped.state = 'WALK'; ped.stateTimer = 6 + Math.random() * 10;
-    } else {
-      if (ped.state === 'DEAD') puppetRevive(ped);
-      ped.state = 'WALK'; ped.pst = 5; ped.pseen = false; ped.model.rig.visible = false;
-      ped.tx = ped.pos.x; ped.tz = ped.pos.z; ped.tyaw = ped.yaw; ped.fl = 0; ped.pspd = 0;
-    }
-  }
-  if (h) npcForceFull = true;
-}
-
 function updatePedestrians(dt, elapsed) {
-  refreshAnchors();
-  updateNpcTracers(dt);
-  if (npcHost) { updatePedestriansHost(dt, elapsed); npcSnapTick(dt); }
-  else updatePuppets(dt, elapsed);
-}
+  const host = isNpcHost();
+  if (host && !pedWasHost) onBecomeHost();
+  pedWasHost = host;
+  if (!host) { updatePedsClient(dt, elapsed); return; }
 
-function updatePedestriansHost(dt, elapsed) {
+  const lim = remotes.size > 0 ? MAX_PED_POOL : activePedLimit;
+  const actors = allActors();
+
   for (let i = 0; i < pedestrians.length; i++) {
     const ped = pedestrians[i];
-    if (i >= activePedLimit) {
+    ensurePed(ped);
+    if (i >= lim) {
       if (ped.model.rig.visible) ped.model.rig.visible = false;
       if (ped.pool) { scene.remove(ped.pool); ped.pool = null; }
       continue;
     }
 
-    const ap = nearestAnchor(ped.pos.x, ped.pos.z);
-    const distToPlayer = ap.d;
+    const ref = nearestActor(ped.pos.x, ped.pos.z, actors);
+    const distToPlayer = ref.d;
 
     if (distToPlayer > PED_DESPAWN_DIST) {
       if (ped.state === 'DEAD') {
-        respawnPedestrianHidden(ped, player.pos, player.yaw);
+        respawnPedestrianHidden(ped, ref, ref.yaw);
         continue;
       }
       if (ped.model.rig.visible) {
         ped.model.rig.visible = false;
       }
-      if (distToPlayer > 56 && isHiddenFromAll(ped.pos.x, ped.pos.z, 25, player.pos, player.yaw)) {
-        respawnPedestrianHidden(ped, player.pos, player.yaw);
+      if (distToPlayer > 56 && isPointHiddenFromPlayer(ped.pos.x, ped.pos.z, ref, ref.yaw, 25)) {
+        respawnPedestrianHidden(ped, ref, ref.yaw);
       }
       continue;
     }
@@ -2964,8 +2827,6 @@ function updatePedestriansHost(dt, elapsed) {
       continue;
     }
 
-    if (ped.state === 'FIGHT' && stepFight(ped, dt, elapsed, i)) continue;
-
     if (distToPlayer < 1.35 && ped.state !== 'HURT' && ped.state !== 'FIGHT') {
       ped.state = 'AVOID';
       ped.stateTimer = 0.9;
@@ -2975,6 +2836,7 @@ function updatePedestriansHost(dt, elapsed) {
     let curSpeed = 0;
     let dirX = 0;
     let dirZ = 0;
+    let faceYaw = null;
 
     if (ped.state === 'HURT') {
       const nextX = THREE.MathUtils.clamp(ped.pos.x + ped.velX * dt, -108.5, 108.5);
@@ -2984,14 +2846,64 @@ function updatePedestriansHost(dt, elapsed) {
       ped.velX *= Math.pow(0.02, dt);
       ped.velZ *= Math.pow(0.02, dt);
 
-      const lookAtPlayerYaw = Math.atan2(-(ap.x - ped.pos.x), -(ap.z - ped.pos.z));
+      const lookAtPlayerYaw = Math.atan2(-(ref.x - ped.pos.x), -(ref.z - ped.pos.z));
       ped.yaw = lerpAngle(ped.yaw, lookAtPlayerYaw, Math.min(1, dt * 10));
       ped.model.upperBody.rotation.x = THREE.MathUtils.lerp(ped.model.upperBody.rotation.x, -0.04, Math.min(1, dt * 5));
       ped.model.head.rotation.x = THREE.MathUtils.lerp(ped.model.head.rotation.x, 0, Math.min(1, dt * 5));
 
       if (ped.stateTimer <= 0) {
-        ped.state = ped.fight ? 'FIGHT' : 'WALK';
-        ped.stateTimer = 8 + Math.random() * 12;
+        const fa = ped.afterHurt;
+        ped.afterHurt = null;
+        if (fa === 'fight' && ped.foe) engage(ped, ped.foe);
+        else if (fa === 'flee') startFlee(ped, 4 + Math.random() * 3);
+        else { ped.state = 'WALK'; ped.stateTimer = 8 + Math.random() * 12; }
+      }
+    } else if (ped.state === 'FIGHT') {
+      const f = ped.fight;
+      let tgt = f ? fightTarget(f.tid) : null;
+      if (f && !tgt) {
+        const na = nearestActor(ped.pos.x, ped.pos.z, actors);
+        if (na && na.d < 14 && na.id !== f.tid) { f.tid = na.id; tgt = fightTarget(na.id); }
+      }
+      const scared = ped.hp < ped.maxHp * 0.22 && ped.persona !== 'brave';
+      if (!f || !tgt) {
+        endFight(ped);
+      } else if ((f.t -= dt) <= 0 || scared) {
+        endFight(ped);
+        if (scared) startFlee(ped, 6);
+      } else {
+        const dx = tgt.x - ped.pos.x, dz = tgt.z - ped.pos.z;
+        const dist = Math.hypot(dx, dz) || 0.001;
+        const ux = dx / dist, uz = dz / dist;
+        faceYaw = Math.atan2(-dx, -dz);
+        f.cd -= dt; f.losT -= dt; f.sideT -= dt;
+        if (f.punchT > 0) { f.punchT -= dt; if (f.punchT <= 0) ped.punching = false; }
+        if (dist > 40) f.t = 0;
+        const run = ped.baseSpeed * 1.5;
+        if (ped.gun) {
+          ped.drawn = true;
+          if (f.losT <= 0) {
+            f.losT = 0.3;
+            f.los = rayWall({ x: ped.pos.x, y: 1.4, z: ped.pos.z }, { x: ux, y: 0, z: uz }, dist, 0.3) >= dist - 0.4;
+          }
+          if (!f.los || dist > 14) { dirX = ux; dirZ = uz; curSpeed = run; }
+          else if (dist < 4.5) { dirX = -ux; dirZ = -uz; curSpeed = ped.baseSpeed * 1.1; }
+          else {
+            if (f.sideT <= 0) { f.sideT = 0.9 + Math.random() * 1.5; f.side = Math.random() < 0.5 ? -1 : 1; }
+            dirX = -uz * f.side; dirZ = ux * f.side; curSpeed = ped.baseSpeed * 0.55;
+          }
+          if (f.cd <= 0 && f.los && dist < 26) npcShoot(ped, f, tgt, dist, ux, uz);
+        } else {
+          if (dist > 1.2) { dirX = ux; dirZ = uz; curSpeed = run; }
+          else if (f.cd <= 0 && f.punchT <= 0 && !tgt.seated) {
+            f.punchT = 0.3; f.hitDone = false; ped.punching = true; ped.punchT0 = elapsed;
+            f.cd = 0.9 + Math.random() * 0.3;
+          }
+          if (f.punchT > 0 && !f.hitDone && f.punchT < 0.17) {
+            f.hitDone = true;
+            if (dist < 1.8 && !tgt.seated) npcDamage(f.tid, 8, ux, uz);
+          }
+        }
       }
     } else if (ped.state === 'IDLE') {
       ped.headYaw = Math.sin(elapsed * 1.6 + i * 2.1) * 0.45;
@@ -3000,8 +2912,8 @@ function updatePedestriansHost(dt, elapsed) {
         ped.stateTimer = 12 + Math.random() * 18;
       }
     } else if (ped.state === 'AVOID') {
-      const awayX = ped.pos.x - ap.x;
-      const awayZ = ped.pos.z - ap.z;
+      const awayX = ped.pos.x - ref.x;
+      const awayZ = ped.pos.z - ref.z;
       const len = Math.hypot(awayX, awayZ) || 1;
       dirX = (awayX / len) * 0.7 + (-awayZ / len) * 0.7;
       dirZ = (awayZ / len) * 0.7 + (awayX / len) * 0.7;
@@ -3010,7 +2922,7 @@ function updatePedestriansHost(dt, elapsed) {
       dirZ /= nLen;
       curSpeed = ped.speed * 0.85;
 
-      const lookAtPlayerYaw = Math.atan2(-(ap.x - ped.pos.x), -(ap.z - ped.pos.z));
+      const lookAtPlayerYaw = Math.atan2(-(ref.x - ped.pos.x), -(ref.z - ped.pos.z));
       let relHead = ((lookAtPlayerYaw - ped.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (relHead < -Math.PI) relHead += Math.PI * 2;
       ped.headYaw = THREE.MathUtils.clamp(relHead, -0.75, 0.75);
@@ -3049,7 +2961,7 @@ function updatePedestriansHost(dt, elapsed) {
 
     if (ped.state !== 'HURT') {
       let sepX = 0, sepZ = 0;
-      for (let j = 0; j < activePedLimit; j++) {
+      for (let j = 0; j < lim; j++) {
         if (i === j) continue;
         const other = pedestrians[j];
         if (other.state === 'DEAD' || !other.model.rig.visible) continue;
@@ -3093,53 +3005,22 @@ function updatePedestriansHost(dt, elapsed) {
         if (moved) {
           const targetYaw = Math.atan2(-moveX, -moveZ);
           ped.yaw = lerpAngle(ped.yaw, targetYaw, Math.min(1, dt * 8));
-        } else {
+        } else if (ped.state !== 'FIGHT') {
           ped.targetNode = chooseNextNode(ped);
         }
       }
+      if (faceYaw !== null) ped.yaw = lerpAngle(ped.yaw, faceYaw, Math.min(1, dt * 12));
 
       ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
       ped.model.rig.rotation.y = ped.yaw;
       ped.model.head.rotation.y = ped.headYaw;
 
-      if (actualSpeed > 0.18) {
-        ped.walkCycle += dt * 6.2 * Math.min(actualSpeed, 2.2);
-        const swing = Math.sin(ped.walkCycle) * 0.56;
-        const kneeBendL = Math.max(0, -Math.sin(ped.walkCycle - 0.5)) * 0.65;
-        const kneeBendR = Math.max(0,  Math.sin(ped.walkCycle - 0.5)) * 0.65;
-
-        ped.model.leftLeg.hip.rotation.x = swing;
-        ped.model.rightLeg.hip.rotation.x = -swing;
-        ped.model.leftLeg.knee.rotation.x = kneeBendL;
-        ped.model.rightLeg.knee.rotation.x = kneeBendR;
-
-        ped.model.leftArm.shoulder.rotation.x = -swing * 0.65;
-        ped.model.rightArm.shoulder.rotation.x = swing * 0.65;
-        ped.model.leftArm.elbow.rotation.x = -0.22 - Math.max(0, swing) * 0.25;
-        ped.model.rightArm.elbow.rotation.x = -0.22 - Math.max(0, -swing) * 0.25;
-
-        ped.model.rig.position.y = Math.abs(Math.cos(ped.walkCycle)) * 0.038;
-        ped.model.upperBody.rotation.x = -0.04;
-        ped.model.upperBody.rotation.z = Math.sin(ped.walkCycle) * 0.025;
-      } else {
-        const breath = Math.sin(elapsed * 2.2 + i) * 0.02;
-        ped.model.leftLeg.hip.rotation.x *= 0.85;
-        ped.model.rightLeg.hip.rotation.x *= 0.85;
-        ped.model.leftLeg.knee.rotation.x *= 0.85;
-        ped.model.rightLeg.knee.rotation.x *= 0.85;
-
-        ped.model.leftArm.shoulder.rotation.x = ped.model.leftArm.shoulder.rotation.x * 0.85 + breath;
-        ped.model.rightArm.shoulder.rotation.x = ped.model.rightArm.shoulder.rotation.x * 0.85 - breath;
-        ped.model.leftArm.elbow.rotation.x = ped.model.leftArm.elbow.rotation.x * 0.85 - 0.12;
-        ped.model.rightArm.elbow.rotation.x = ped.model.rightArm.elbow.rotation.x * 0.85 - 0.12;
-
-        ped.model.rig.position.y *= 0.85;
-        ped.model.upperBody.rotation.x *= 0.85;
-        ped.model.upperBody.rotation.z *= 0.85;
-      }
+      animatePedWalk(ped, actualSpeed, dt, elapsed, i, ped.state === 'FIGHT' || ped.fleeT > 0);
     } else {
       ped.model.rig.position.set(ped.pos.x, 0, ped.pos.z);
+      ped.model.rig.rotation.y = ped.yaw;
     }
+    pedPoseOverlay(ped, elapsed);
   }
 }
 
@@ -3310,29 +3191,43 @@ function rayWall(o, d, max, start) {
   }
   return max;
 }
-function hurtPedLocal(ped, dmg, dx, dz) {
+// attacker: 'me' (я) или id удалённого игрока; punch — удар рукой (сильнее отбрасывает).
+// Не-хост не меняет NPC сам: он отправляет удар хосту, а результат приходит со снимками.
+function hurtPed(ped, dmg, dx, dz, attacker = 'me', punch = false) {
+  if (!isNpcHost()) {
+    netSend({ t: 'nhit', i: pedIdx(ped), dmg: Math.round(Math.min(9999, dmg)), dx: +(+dx || 0).toFixed(2), dz: +(+dz || 0).toFixed(2), pn: punch ? 1 : 0 });
+    return;
+  }
+  if (ped.state === 'DEAD') return;
+  ensurePed(ped);
   ped.hp -= dmg;
   const l = Math.hypot(dx, dz) || 1, kx = dx / l, kz = dz / l;
   if (ped.hp > 0) {
-    ped.state = 'HURT'; ped.stateTimer = 1.0;
-    ped.velX = kx * 2.2; ped.velZ = kz * 2.2;
-    ped.model.upperBody.rotation.x = -0.3; ped.model.head.rotation.x = 0.25;
+    if (ped.state === 'FIGHT' && ped.fight) {
+      // уже дерётся: просто продлеваем бой и переключаемся на обидчика
+      ped.fight.t = Math.max(ped.fight.t, 14);
+      if (attacker && fightTarget(attacker)) ped.fight.tid = attacker;
+      return;
+    }
+    ped.state = 'HURT'; ped.stateTimer = punch ? 1.15 : 1.0;
+    const kv = punch ? 4.2 : 2.2;
+    ped.velX = kx * kv; ped.velZ = kz * kv;
+    ped.model.upperBody.rotation.x = punch ? -0.32 : -0.3; ped.model.head.rotation.x = 0.25;
+    ped.afterHurt = null;
+    if (attacker) {
+      if (Math.random() < (HURT_FIGHT[ped.persona] ?? 0.3)) { ped.afterHurt = 'fight'; ped.foe = attacker; }
+      else if (Math.random() < 0.65) ped.afterHurt = 'flee';
+    }
     setReactionText(ped, hurtPhrases[Math.floor(Math.random() * hurtPhrases.length)]);
   } else {
     ped.state = 'DEAD'; makePool(ped); ped.reaction.sprite.visible = false;
-    ped.velX = kx * 5; ped.velY = 3.1; ped.velZ = kz * 5;
+    ped.fight = null; ped.drawn = false; ped.punching = false; ped.afterHurt = null;
+    ped.hold = 0; ped.handsUp = false; ped.fleeT = 0;
+    const kv = punch ? 6.4 : 5;
+    ped.velX = kx * kv; ped.velY = 3.1; ped.velZ = kz * kv;
     const sign = Math.abs(kx) > Math.abs(kz) ? (kx >= 0 ? -1 : 1) : (kz >= 0 ? 1 : -1);
     ped.ragdoll = { fallAxis: Math.abs(kx) > Math.abs(kz) ? 'z' : 'x', targetFall: sign * Math.PI * 0.48, fallVel: sign * 5.8, spinVel: (Math.random() - 0.5) * 4.5, settled: false, limbPhase: Math.random() * 6 };
-    npcOnDeath(ped, kx, kz);
   }
-}
-function hurtPed(ped, dmg, dx, dz) {
-  if (!npcHost) {
-    netSend({ t: 'nh', i: ped.idx, d: Math.round(Math.min(Math.max(dmg, 1), 9999)), dx: +(+dx).toFixed(2), dz: +(+dz).toFixed(2), k: 'g' });
-    return;
-  }
-  hurtPedLocal(ped, dmg, dx, dz);
-  if (ped.state !== 'DEAD') npcProvoke(ped, '@');
 }
 const REMOTE_HIT_STAND = [[1.68, 0.22, true], [1.1, 0.36, false], [0.5, 0.3, false]];
 const REMOTE_HIT_SEATED = [[1.36, 0.2, true], [0.88, 0.3, false], [0.56, 0.26, false]];
@@ -3387,7 +3282,7 @@ function fireWeapon() {
       pa.needsUpdate = true; tracer.visible = true; tracerT = 0.05;
     }
   }
-  for (const ped of pedestrians) {
+  if (isNpcHost()) for (const ped of pedestrians) {
     if (ped.state !== 'WALK' && ped.state !== 'IDLE') continue;
     if (!ped.model.rig.visible || Math.hypot(ped.pos.x - player.pos.x, ped.pos.z - player.pos.z) > 14) continue;
     ped.state = 'AVOID'; ped.stateTimer = 3;
@@ -3705,18 +3600,11 @@ function gToast(txt, color) {
   gToastEl.textContent = txt; gToastEl.style.background = color || '#1c603bee'; gToastEl.style.display = 'block';
   clearTimeout(gToastT); gToastT = setTimeout(() => { gToastEl.style.display = 'none'; }, 2800);
 }
-function pedRng(i) {
-  let s = ((i + 1) * 2654435761 + 12345) >>> 0;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-}
 function ensurePed(ped) {
   if (ped.persona) return;
-  // характер и оружие зависят только от номера НПС, поэтому одинаковы у всех игроков
-  const R = pedRng(ped.idx || 0), sp = a => a[Math.floor(R() * a.length)];
-  ped.persona = sp(PERSONAS); ped.nm = sp(NAMES); ped.pressure = 0; ped.baseSpeed = ped.speed;
-  ped.wallet = ped.persona === 'rich' ? 150 + Math.floor(R() * 450) : ped.persona === 'broke' ? Math.floor(R() * 12) : 30 + Math.floor(R() * 220);
-  ped.wallet0 = ped.wallet;
-  ped.armed = R() < (ARMED_CHANCE[ped.persona] || 0);
+  ped.persona = pick(PERSONAS); ped.nm = pick(NAMES); ped.pressure = 0; ped.baseSpeed = ped.speed;
+  ped.gun = Math.random() < (GUN_CHANCE[ped.persona] || 0) ? (Math.random() < 0.2 ? 'smg' : 'pistol') : null;
+  ped.wallet = ped.persona === 'rich' ? 150 + Math.floor(Math.random() * 450) : ped.persona === 'broke' ? Math.floor(Math.random() * 12) : 30 + Math.floor(Math.random() * 220);
 }
 function startFlee(ped, t) {
   ensurePed(ped);
@@ -3748,7 +3636,8 @@ function findRobTarget() {
 function openPedTalk() {
   const ped = nearTalk; if (!ped) return;
   ensurePed(ped);
-  talkPed = ped; ped.hold = 999; ped.handsUp = false; ped.next = null; npcAct(ped);
+  talkPed = ped; ped.hold = 999; ped.handsUp = false; ped.next = null;
+  if (isNpcHost()) ped.faceId = 'me'; else netSend({ t: 'nact', a: 'talk', i: pedIdx(ped), v: 1 });
   dialogueOpen = true; dialogue.style.display = 'block'; prompt.style.display = 'none'; declineBtn.style.display = 'none';
   document.querySelector('#speaker').textContent = ped.nm;
   if (Math.random() < 0.28 && money >= 10) {
@@ -3762,7 +3651,7 @@ function openPedTalk() {
 }
 function releaseTalk() {
   declineBtn.textContent = 'Не сейчас';
-  if (talkPed) { talkPed.hold = 0.3; npcAct(talkPed); lastTalk = talkPed; talkPed = null; }
+  if (talkPed) { if (!isNpcHost()) netSend({ t: 'nact', a: 'talk', i: pedIdx(talkPed), v: 0 }); talkPed.hold = 0.3; lastTalk = talkPed; talkPed = null; }
 }
 nextBtn.addEventListener('click', () => {
   if (activeContact !== 'ped' || pending !== 'beggar') return;
@@ -3773,76 +3662,91 @@ nextBtn.addEventListener('click', () => {
   else gToast(pick(TIPS));
   if (lastTalk) setReactionText(lastTalk, 'Спасибо!');
 });
-function rob(ped) {
+function robLocal(ped) {
   if (!ped || dialogueOpen || cinematic || settingsOpen) return;
+  if (isNpcHost()) rob(ped, 'me');
+  else netSend({ t: 'nact', a: 'rob', i: pedIdx(ped) });
+}
+// who: 'me' или id удалённого игрока (исполняется на хосте)
+function rob(ped, who = 'me') {
+  if (!ped || ped.state === 'DEAD' || ped.state === 'HURT' || ped.state === 'FIGHT') return;
   ensurePed(ped);
+  ped.faceId = who;
   const P = ped.persona, r = Math.random(), pr = ped.pressure++;
-  let fightBack = false;
-  const say = t => { ped.lastSay = t; setReactionText(ped, t); };
+  const say = t => setReactionText(ped, t);
   const finish = (amt, pose, next, secs) => {
-    ped.hold = secs; ped.handsUp = pose; ped.next = next;
-    if (amt > 0) { money += amt; ped.wallet -= amt; ped.robbed = true; updateMoney(); gToast(`Ограбление: +$${amt}`); }
-    else gToast('Ничего не получилось взять', '#6b2a2a');
-    npcAct(ped, { say: ped.lastSay });
+    ped.hold = secs; ped.handsUp = pose; ped.next = next; ped.nextWho = who;
+    if (amt > 0) {
+      ped.wallet -= amt; ped.robbed = true;
+      if (who === 'me') { money += amt; updateMoney(); gToast(`Ограбление: +$${amt}`); }
+      else netSend({ t: 'nres', to: who, amt });
+    } else if (who === 'me') gToast('Ничего не получилось взять', '#6b2a2a');
+    else netSend({ t: 'nres', to: who, amt: 0 });
   };
-  if (ped.robbed) { say('Всё отдал!'); ped.hold = 2; ped.handsUp = true; ped.next = 'flee'; npcAct(ped, { say: ped.lastSay }); return; }
+  if (ped.robbed) { say('Всё отдал!'); ped.hold = 2; ped.handsUp = true; ped.next = 'flee'; return; }
+  // вооружённые не всегда сдаются
+  if (ped.gun && (P === 'brave' || P === 'rich' || P === 'sneaky') && Math.random() < (P === 'brave' ? 0.55 : 0.35)) {
+    say(pick(['Не на того напал!', 'Сам напросился!'])); finish(0, false, 'fight', 0.5); return;
+  }
   if (P === 'trembler') { say(pick(['Бери всё!', 'Только не бей!'])); finish(ped.wallet, true, 'flee', 2.2); }
   else if (P === 'brave') {
     if (r < 0.3 + 0.3 * pr) { say('Подавись!'); finish(Math.round(ped.wallet * 0.6), true, 'flee', 2); }
-    else if (r < 0.75) { say('Не дам!'); finish(0, false, null, 2); fightBack = true; }
+    else if (r < 0.75) { say('Не дам!'); finish(0, false, Math.random() < 0.6 ? 'fight' : null, 1.2); }
     else { say('Помогите!'); finish(0, false, 'flee', 0.3); }
   } else if (P === 'broke') { const a = ped.wallet; say(a > 0 ? 'Это всё...' : 'Карманы пусты'); finish(a, true, null, 2.5); ped.robbed = true; }
   else if (P === 'sneaky') {
     if (r < 0.6) { say('Держи, это всё!'); finish(Math.round(ped.wallet * 0.3), true, 'flee', 1.2); }
-    else { say('Ха! Лови!'); finish(0, false, 'flee', 0.2); fightBack = true; }
+    else { say('Ха! Лови!'); finish(0, false, 'flee', 0.2); }
   } else if (P === 'phone') {
     if (r < 0.65 - 0.3 * pr) { say('Звоню копам!'); finish(0, false, 'flee', 0.4); }
     else { say('Ой, всё-всё!'); finish(ped.wallet, true, 'flee', 1.5); }
   } else { say(pick(['Мой адвокат...', 'Это ограбление?!'])); finish(r < 0.3 ? Math.round(ped.wallet / 2) : ped.wallet, true, 'flee', 2); }
-  if (fightBack) provokeAny(ped);
 }
-robBtn.addEventListener('click', e => { e.stopPropagation(); rob(robTarget); });
+robBtn.addEventListener('click', e => { e.stopPropagation(); robLocal(robTarget); });
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (e.code === 'KeyR' && !e.repeat && !carDriving) rob(robTarget);
+  if (e.code === 'KeyR' && !e.repeat && !carDriving) robLocal(robTarget);
 });
 
 function updatePedActors(dt) {
+  updateNpcFx(dt);
   const rt = findRobTarget();
   if (rt !== robTarget) { robTarget = rt; robBtn.style.display = rt ? 'block' : 'none'; }
+  const host = isNpcHost();
   if (rt && !rt.aimed) {
     rt.aimed = true; ensurePed(rt);
-    const P = rt.persona;
-    let txt, up = false;
-    if (P === 'trembler' || P === 'broke' || P === 'sneaky') { up = true; txt = pick(['Не стреляй!', 'Ой-ой-ой!']); }
-    else txt = P === 'brave' ? 'Ты серьёзно?' : P === 'phone' ? 'Эй, ты чего?!' : 'Это шутка?';
-    if (npcHost) {
-      if (up) { rt.hold = 4; rt.handsUp = true; rt.next = null; }
-      setReactionText(rt, txt);
-    } else {
-      setReactionText(rt, txt);
-      if (up) npcAct(rt, { say: txt, hold: 4, up: 1 });
-    }
-    if (rt.armed && Math.random() < 0.45) provokeAny(rt);
+    if (host) pedAimedAt(rt, 'me');
+    else netSend({ t: 'nact', a: 'aim', i: pedIdx(rt) });
+  }
+  if (!host) {
+    for (const ped of pedestrians) if (ped.aimed && ped !== rt) ped.aimed = false;
+    return;
   }
   for (const ped of pedestrians) {
     if (ped.aimed && ped !== rt && !(ped.hold > 0)) ped.aimed = false;
-    if (!npcHost) continue;
     if (ped.state === 'DEAD' || !ped.model.rig.visible || ped.state === 'HURT') {
       ped.hold = 0; ped.handsUp = false; ped.fleeT = 0;
       if (ped.baseSpeed) ped.speed = ped.baseSpeed;
       continue;
     }
-    if (ped.fleeAfter) { ped.fleeAfter = false; startFlee(ped, 5); continue; }
+    if (ped.state === 'FIGHT') continue;
     if (ped.hold > 0) {
       ped.hold -= dt; ped.state = 'IDLE'; ped.stateTimer = 0.6;
-      ped.yaw = lerpAngle(ped.yaw, Math.atan2(-(player.pos.x - ped.pos.x), -(player.pos.z - ped.pos.z)), Math.min(1, dt * 8));
+      const fa = actorPos(ped.faceId || 'me');
+      if (!fa && ped.hold > 100) ped.hold = 0.3; // собеседник ушёл из игры
+      const face = fa || player.pos;
+      ped.yaw = lerpAngle(ped.yaw, Math.atan2(-(face.x - ped.pos.x), -(face.z - ped.pos.z)), Math.min(1, dt * 8));
       if (ped.handsUp) {
         const m = ped.model, tr = Math.sin(performance.now() * 0.03) * 0.05;
         m.leftArm.shoulder.rotation.x = 2.7 + tr; m.rightArm.shoulder.rotation.x = 2.7 - tr;
         m.leftArm.elbow.rotation.x = -0.35; m.rightArm.elbow.rotation.x = -0.35;
       }
-      if (ped.hold <= 0) { ped.handsUp = false; if (ped.next === 'flee') startFlee(ped, 5); ped.next = null; }
+      if (ped.hold <= 0) {
+        ped.handsUp = false;
+        if (ped.next === 'flee') startFlee(ped, 5);
+        else if (ped.next === 'fight') engage(ped, ped.nextWho || 'me');
+        ped.next = null;
+      }
     } else if (ped.fleeT > 0) {
       ped.fleeT -= dt; ped.state = 'AVOID'; ped.stateTimer = 0.5;
       if (ped.fleeT <= 0) ped.speed = ped.baseSpeed;
@@ -4020,23 +3924,47 @@ function connect() {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
     if (m.t === 'welcome') {
       myId = m.id;
+      npcHostId = m.host != null ? m.host : m.id;
       if (m.name) myName = m.name;
       if (typeof m.hp === 'number') { player.hp = m.hp; updateHpHud(); }
       if (m.spawn) { player.pos.set(m.spawn.x, 0, m.spawn.z); }
       m.players.forEach(p => addRemote(p.id, p.name, p.hp ?? 100, !!p.dead, p.outfit || null, p.weapon || null));
       applyCarsWelcome(m.cars);
-      npcSetHost(m.host === myId);
       updateOnline();
     }
+    else if (m.t === 'host') { npcHostId = m.id; }
+    else if (m.t === 'npcs') { if (!isNpcHost()) applyPedSnapshot(m.d); }
+    else if (m.t === 'nev') {
+      const ped = pedestrians[m.i | 0];
+      if (!ped || isNpcHost()) return;
+      if (m.e === 'say') setReactionText(ped, String(m.x || ''), true);
+      else if (m.e === 'shot' && Array.isArray(m.p) && m.p.length >= 6) npcShotFx(ped, m.p[0], m.p[1], m.p[2], m.p[3], m.p[4], m.p[5], m.x);
+    }
+    else if (m.t === 'nhit') {
+      if (!isNpcHost()) return;
+      const ped = pedestrians[m.i | 0];
+      if (!ped || ped.state === 'DEAD') return;
+      spawnBlood(ped.pos.x, 1.4, ped.pos.z, +m.dx || 0, +m.dz || 0, 5);
+      hurtPed(ped, Math.max(1, +m.dmg || 1), +m.dx || 0, +m.dz || 0, String(m.from), !!m.pn);
+    }
+    else if (m.t === 'nact') {
+      if (!isNpcHost()) return;
+      const ped = pedestrians[m.i | 0];
+      if (!ped) return;
+      const from = String(m.from), r = remotes.get(from);
+      if (m.a === 'talk') {
+        if (m.v) { ensurePed(ped); ped.hold = 999; ped.handsUp = false; ped.next = null; ped.faceId = from; }
+        else ped.hold = 0.3;
+      } else if (r && r.seen && Math.hypot(r.x - ped.pos.x, r.z - ped.pos.z) < 14) {
+        if (m.a === 'rob') rob(ped, from);
+        else if (m.a === 'aim') pedAimedAt(ped, from);
+      }
+    }
+    else if (m.t === 'nres') {
+      if (m.amt > 0) { money += m.amt; updateMoney(); gToast(`Ограбление: +$${m.amt}`); }
+      else gToast('Ничего не получилось взять', '#6b2a2a');
+    }
     else if (m.t === 'full') statusEl.textContent = 'Комната заполнена (макс. 8)';
-    else if (m.t === 'host') npcSetHost(m.id === myId);
-    else if (m.t === 'np') npcApplySnap(m.p || []);
-    else if (m.t === 'nd') { const pd = pedestrians[m.i]; if (pd && !npcHost) puppetDie(pd, m.kx, m.kz); }
-    else if (m.t === 'ns') { const pd = pedestrians[m.i]; if (pd && !npcHost) setReactionTextLocal(pd, String(m.x || '')); }
-    else if (m.t === 'nsh') { const pd = pedestrians[m.i]; if (pd && !npcHost) npcShotFx(pd, m.tx, m.tz, !!m.h, true); }
-    else if (m.t === 'nreq') npcForceFull = true;
-    else if (m.t === 'nh') npcOnHit(m);
-    else if (m.t === 'na') npcOnAct(m);
     else if (m.t === 'car') handleCarMsg(m);
     else if (m.t === 'cs') handleCarState(m);
     else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead, m.outfit || null, m.weapon || null);
@@ -4068,14 +3996,14 @@ function connect() {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z), w = WEAPONS[m.w];
       const r = remotes.get(m.id);
       if (r && m.w) setRemoteWeapon(r, m.w);
+      if (isNpcHost()) panicPeds(m.x, m.z, 14, 3);
       if (w) shotSound(w.vol * Math.max(0, 1 - d / 45), w.dur);
-      if (npcHost) npcScare(m.x, m.z, 14, 3);
     } else if (m.t === 'boom') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
       blastFx(new THREE.Vector3(m.x, m.y, m.z));
+      if (isNpcHost()) panicPeds(m.x, m.z, 25, 4);
       shotSound(Math.max(0, 1 - d / 60), 0.5);
       if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
-      if (npcHost) npcScare(m.x, m.z, 25, 4);
     } else if (m.t === 'hp') {
       if (m.id === myId) {
         const attacker = remotes.get(m.from);
@@ -4107,10 +4035,11 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { npcSetHost(true); carOnDisconnect(); remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = `${APP_VERSION} · Нет связи, переподключаюсь…`; setTimeout(connect, 2000); };
+  ws.onclose = () => { npcHostId = null; carOnDisconnect(); remotes.forEach((r, id) => removeRemote(id)); statusEl.textContent = `${APP_VERSION} · Нет связи, переподключаюсь…`; setTimeout(connect, 2000); };
 }
 
 function netTick(dt) {
+  netPedTick(dt);
   netSendT -= dt;
   if (netSendT <= 0) {
     netSendT = 0.066;
