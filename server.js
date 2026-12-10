@@ -106,6 +106,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server });
 const rooms = new Map();
+const roomHost = new Map(); // комната -> id игрока, который симулирует NPC
 let nextId = 1;
 
 // Освободить место игрока в любой машине комнаты. Если уходил водитель — запоминаем позу машины.
@@ -116,20 +117,6 @@ function releaseSeat(room, name, id, pose) {
   if (pose && i === 0) applyCarPose(car, pose);
   car.seats[i] = null;
   broadcast(room, { t: 'car', a: 'exit', c: car.c, s: i, id, x: car.x, z: car.z, yaw: car.yaw });
-}
-
-// ---- НПС: хост комнаты считает их, сервер только пересылает (нагрузка минимальная) ----
-function hostOf(room) { return room.keys().next().value; }   // первый вошедший, потом следующий по очереди
-function allow(ws, key, max) {                                // простой лимит сообщений в секунду
-  const now = Date.now();
-  const b = ws._rl || (ws._rl = {});
-  const e = b[key] || (b[key] = { t: now, n: 0 });
-  if (now - e.t >= 1000) { e.t = now; e.n = 0; }
-  return ++e.n <= max;
-}
-function sendTo(room, id, obj) {
-  const c = room.get(id);
-  if (c && c.ws.readyState === 1) c.ws.send(JSON.stringify(obj));
 }
 
 function getRoom(name) {
@@ -200,6 +187,7 @@ wss.on('connection', (ws) => {
 
       room.set(id, playerState);
       currentRoom = room;
+      { const hid = roomHost.get(roomName); if (!hid || !room.has(hid)) roomHost.set(roomName, id); }
 
       for (const car of getCars(roomName).values()) cleanSeats(room, car);
 
@@ -209,8 +197,8 @@ wss.on('connection', (ws) => {
         name,
         hp: playerState.hp,
         spawn: sp,
-        host: hostOf(room),
         cars: carsSnapshot(roomName),
+        host: roomHost.get(roomName),
         players: playersList
       }));
 
@@ -225,12 +213,75 @@ wss.on('connection', (ws) => {
         outfit: playerState.outfit,
         weapon: playerState.weapon
       }, id);
-      if (hostOf(room) !== id) sendTo(room, hostOf(room), { t: 'nreq' });   // хосту: пришли полный снимок НПС
       return;
     }
 
     if (!currentRoom || !currentRoom.has(id)) return;
     const me = currentRoom.get(id);
+
+    // ---- NPC: хост комнаты симулирует, сервер только ретранслирует ----
+    if (m.t === 'npcs' || m.t === 'nev') {
+      if (roomHost.get(roomName) !== id) return;
+      const out = { t: m.t };
+      if (m.t === 'npcs') {
+        if (!Array.isArray(m.d) || m.d.length > 24) return;
+        out.d = m.d;
+      } else {
+        out.e = String(m.e || '').slice(0, 8);
+        out.i = clampNum(m.i, 0, 63, 0) | 0;
+        out.x = String(m.x || '').slice(0, 40);
+        out.p = Array.isArray(m.p) ? m.p.slice(0, 8).map(v => clampNum(v, -400, 400, 0)) : [];
+      }
+      broadcast(currentRoom, out, id);
+      return;
+    }
+
+    // удар / действие игрока по NPC -> только хосту
+    if (m.t === 'nhit' || m.t === 'nact') {
+      if (me.dead) return;
+      const hid = roomHost.get(roomName);
+      if (!hid || hid === id) return;
+      const hc = currentRoom.get(hid);
+      if (!hc || hc.ws.readyState !== 1) return;
+      const out = { t: m.t, from: id, i: clampNum(m.i, 0, 63, 0) | 0 };
+      if (m.t === 'nhit') {
+        out.dmg = clampNum(m.dmg, 1, 9999, 1);
+        out.dx = clampNum(m.dx, -50, 50, 0);
+        out.dz = clampNum(m.dz, -50, 50, 0);
+        out.pn = m.pn ? 1 : 0;
+      } else {
+        out.a = String(m.a || '').slice(0, 6);
+        out.v = m.v ? 1 : 0;
+      }
+      hc.ws.send(JSON.stringify(out));
+      return;
+    }
+
+    // результат ограбления от хоста -> игроку
+    if (m.t === 'nres') {
+      if (roomHost.get(roomName) !== id) return;
+      const tc = currentRoom.get(String(m.to));
+      if (tc && tc.ws.readyState === 1) {
+        tc.ws.send(JSON.stringify({ t: 'nres', amt: clampNum(m.amt, 0, 5000, 0) | 0 }));
+      }
+      return;
+    }
+
+    // урон игроку от NPC (только от хоста)
+    if (m.t === 'phit') {
+      if (roomHost.get(roomName) !== id) return;
+      const target = currentRoom.get(String(m.target));
+      if (!target || target.dead) return;
+      const dmg = Math.max(1, Math.min(30, Math.round(Number(m.dmg) || 0)));
+      target.hp = Math.max(0, target.hp - dmg);
+      if (target.hp === 0) target.dead = true;
+      if (target.dead) releaseSeat(currentRoom, roomName, target.id, null);
+      broadcast(currentRoom, {
+        t: 'hp', id: target.id, from: 'npc', hp: target.hp, dmg, dead: target.dead,
+        dx: clampNum(m.dx, -50, 50, 0), dz: clampNum(m.dz, -50, 50, 0)
+      });
+      return;
+    }
 
     if (m.t === 'car') {
       const cars = getCars(roomName);
@@ -379,47 +430,6 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // ---- НПС ----
-    if (m.t === 'np') {                                   // снимок НПС: хост -> остальные
-      if (hostOf(currentRoom) !== id || currentRoom.size < 2 || !Array.isArray(m.p)) return;
-      const p = m.p.slice(0, 32).filter(e => Array.isArray(e) && e.length === 7 && e.every(Number.isFinite));
-      if (p.length) broadcast(currentRoom, { t: 'np', p }, id);
-      return;
-    }
-    if (m.t === 'nd' || m.t === 'ns' || m.t === 'nsh') {  // события НПС от хоста: смерть, реплика, выстрел
-      if (hostOf(currentRoom) !== id || currentRoom.size < 2 || !allow(ws, 'nev', 40)) return;
-      const i = Math.max(0, Math.min(31, Math.floor(Number(m.i) || 0)));
-      if (m.t === 'nd') broadcast(currentRoom, { t: 'nd', i, kx: clampNum(m.kx, -1.5, 1.5), kz: clampNum(m.kz, -1.5, 1.5) }, id);
-      else if (m.t === 'ns') broadcast(currentRoom, { t: 'ns', i, x: String(m.x || '').slice(0, 40) }, id);
-      else broadcast(currentRoom, { t: 'nsh', i, tx: clampNum(m.tx, -120, 120), tz: clampNum(m.tz, -120, 120), h: m.h ? 1 : 0 }, id);
-      return;
-    }
-    if (m.t === 'nh' || m.t === 'na') {                   // действия игрока над НПС: идут только хосту
-      const host = hostOf(currentRoom);
-      if (host === id || me.dead || !allow(ws, m.t, 60)) return;
-      const i = Math.max(0, Math.min(31, Math.floor(Number(m.i) || 0)));
-      if (m.t === 'nh') {
-        sendTo(currentRoom, host, { t: 'nh', from: id, i, d: clampNum(m.d, 1, 9999, 1), dx: clampNum(m.dx, -1.5, 1.5), dz: clampNum(m.dz, -1.5, 1.5), k: m.k === 'p' ? 'p' : 'g' });
-      } else {
-        sendTo(currentRoom, host, { t: 'na', from: id, i, h: clampNum(m.h, 0, 999), u: m.u ? 1 : 0, n: m.n ? 1 : 0, pv: m.pv ? 1 : 0, x: String(m.x || '').slice(0, 30) });
-      }
-      return;
-    }
-    if (m.t === 'nhit') {                                 // урон игроку от НПС (применяет только хост)
-      if (hostOf(currentRoom) !== id || !allow(ws, 'nhit', 12)) return;
-      const target = currentRoom.get(String(m.target));
-      if (!target || target.dead) return;
-      const dmg = Math.max(1, Math.min(20, Math.round(Number(m.dmg) || 0)));
-      target.hp = Math.max(0, target.hp - dmg);
-      if (target.hp === 0) target.dead = true;
-      if (target.dead) releaseSeat(currentRoom, roomName, target.id, null);
-      broadcast(currentRoom, {
-        t: 'hp', id: target.id, from: 'npc', hp: target.hp, dmg, dead: target.dead,
-        dx: clampNum(m.dx, -1.5, 1.5), dz: clampNum(m.dz, -1.5, 1.5)
-      });
-      return;
-    }
-
     if (m.t === 'respawn') {
       if (!me.dead && me.hp > 0) return;
       const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
@@ -441,11 +451,14 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (!currentRoom) return;
     releaseSeat(currentRoom, roomName, id, null);
-    const wasHost = hostOf(currentRoom) === id;
     currentRoom.delete(id);
     broadcast(currentRoom, { t: 'leave', id });
-    if (wasHost && currentRoom.size > 0) broadcast(currentRoom, { t: 'host', id: hostOf(currentRoom) });   // НПС берёт следующий игрок
-    if (currentRoom.size === 0) { rooms.delete(roomName); roomCars.delete(roomName); }
+    if (roomHost.get(roomName) === id) {
+      const next = currentRoom.keys().next().value;
+      if (next) { roomHost.set(roomName, next); broadcast(currentRoom, { t: 'host', id: next }); }
+      else roomHost.delete(roomName);
+    }
+    if (currentRoom.size === 0) { rooms.delete(roomName); roomCars.delete(roomName); roomHost.delete(roomName); }
   });
 });
 
