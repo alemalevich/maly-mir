@@ -25,7 +25,6 @@
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
   #hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 5px #183044}
-  #help{position:absolute;top:14px;left:14px;padding:8px 12px;border-radius:11px;background:#102b3c99;font-size:13px;line-height:1.4}
   #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:22px;opacity:.8}
   #status{position:absolute;right:14px;top:14px;background:#102b3c99;padding:8px 11px;border-radius:10px;font-size:12px}
   #topActionRow{position:fixed;right:14px;top:198px;display:flex;flex-direction:row;gap:6px;z-index:2;pointer-events:none}
@@ -70,9 +69,9 @@
   #stamHud{position:fixed;right:14px;top:150px;width:154px;padding:6px 11px;border-radius:11px;background:#102b3cdd;color:#fff;font-size:12px;font-weight:bold;text-shadow:0 1px 3px #0008}
   #stamBarWrap{margin-top:4px;height:7px;border-radius:5px;background:#091720;overflow:hidden}
   #stamBar{height:100%;width:100%;background:linear-gradient(90deg,#3498db,#5dade2);transition:width .1s}
-  #minimapWrap{position:fixed;left:14px;top:54px;width:146px;height:146px;border-radius:50%;border:3px solid #ffffff77;background:#1d2b24ee;box-shadow:0 6px 20px #0007;overflow:hidden;pointer-events:none;z-index:2}
+  #minimapWrap{position:fixed;left:14px;top:14px;width:146px;height:146px;border-radius:50%;border:3px solid #ffffff77;background:#1d2b24ee;box-shadow:0 6px 20px #0007;overflow:hidden;pointer-events:none;z-index:2}
   #minimapCanvas{width:100%;height:100%;display:block}
-  #minimapLegend{position:fixed;left:14px;top:205px;padding:4px 8px;border-radius:8px;background:#102b3cbb;color:#fff;font-size:10px;line-height:1.35;pointer-events:none;z-index:2;text-shadow:0 1px 2px #000}
+  #minimapLegend{position:fixed;left:14px;top:165px;padding:4px 8px;border-radius:8px;background:#102b3cbb;color:#fff;font-size:10px;line-height:1.35;pointer-events:none;z-index:2;text-shadow:0 1px 2px #000}
   #damageFlash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,#c0392b99 100%);opacity:0;transition:opacity .15s;z-index:4}
   #deathScreen{display:none;position:fixed;inset:0;background:#1a0608cc;color:#fff;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:9}
   #deathScreen h2{margin:0 0 8px;font-size:32px;color:#ff7675;letter-spacing:1px}
@@ -96,19 +95,17 @@
   #fpsNote{font-size:11px;opacity:.75;margin-top:4px}
   @media (pointer:coarse){
     #mobile{display:block}
-    #help{top:14px;left:14px;padding:6px 10px;font-size:11px}
-    #topActionRow{left:14px;right:auto;top:48px;flex-direction:row;gap:6px}
+    #topActionRow{left:14px;right:auto;top:14px;flex-direction:row;gap:6px}
     .sideBtn{min-width:auto;padding:7px 9px;font-size:11px}
     #camToggle,#invBtn,#settingsBtn,#fsBtn{display:inline-block}
     body.inmenu #fsFloat{display:block}
-    #minimapWrap{top:84px;width:118px;height:118px}
-    #minimapLegend{top:206px;font-size:9px;padding:3px 6px}
+    #minimapWrap{top:50px;width:118px;height:118px}
+    #minimapLegend{top:172px;font-size:9px;padding:3px 6px}
   }
 </style>
 </head>
 <body class="inmenu">
 <div id="hud">
- <div id="help"><b>Маленький 3D-мир · v19</b></div>
  <div id="status">v19 · Онлайн с друзьями</div><div id="cross">+</div>
 </div>
 <div id="topActionRow">
