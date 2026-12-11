@@ -20,7 +20,7 @@
   ║ 6. Если у проекта есть server.js / package.json с полем version — синхронизируй тоже. ║
   ╚══════════════════════════════════════════════════════════════════════════════════════╝
 -->
-<title>Маленький 3D-мир v25.3</title>
+<title>Маленький 3D-мир v25.5</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -171,6 +171,18 @@
     <div id="fpsNote">На слабых телефонах и ноутбуках выберите «Низкая» — отключает тени и снижает нагрузку на GPU.</div>
   </div>
   <div class="sec">
+    <span class="lbl">Управление авто на телефоне</span>
+    <div class="row">
+      <span>Схема</span>
+      <select id="optCarCtl">
+        <option value="stick">Джойстик (как раньше)</option>
+        <option value="buttons">Кнопки: руль ◀ ▶ + газ / тормоз</option>
+        <option value="tilt">Наклон телефона + газ / тормоз</option>
+      </select>
+    </div>
+    <div style="font-size:11px;opacity:.75;margin-top:4px">«Наклон»: держи телефон горизонтально, руль — поворот телефона как баранки. Ручник — кнопка «Ручник».</div>
+  </div>
+  <div class="sec">
     <span class="lbl">Онлайн-профиль</span>
     <div class="row">
       <input type="text" id="optNickInput" maxlength="16" placeholder="Ваш ник в игре">
@@ -223,6 +235,13 @@ import * as THREE from 'three';
 //  • Пиши по-русски, для игрока, без технического жаргона. Старые записи не удалять.
 // =========================================================
 const CHANGELOG = [
+  { v: 'v25.5', date: '2026-12-12', title: 'Схема управления авто сохраняется', items: [
+    'Выбранная схема управления авто на телефоне теперь сохраняется в профиле героя и подхватывается при следующем запуске'
+  ] },
+  { v: 'v25.4', date: '2026-12-12', title: 'Управление авто на телефоне и быстрая смена оружия', items: [
+    'Новое: в настройках можно выбрать схему управления авто на телефоне — джойстик, кнопки (руль ◀ ▶ + газ/тормоз) или наклон телефона',
+    'Новое: кнопки быстрой смены оружия рядом с кнопкой «Огонь» — выбирать ствол можно без инвентаря (кнопка «Кулак» убирает оружие)'
+  ] },
   { v: 'v25.3', date: '2026-12-12', title: 'Полноэкранный режим для телефонов', items: [
     'Новое: кнопка «Полный экран» — в игре (слева сверху рядом с «Инвентарь») и в меню выбора героя (справа сверху); показывается на сенсорных экранах',
     'На Android игра разворачивается на весь экран и пытается зафиксировать альбомную ориентацию',
@@ -3238,11 +3257,50 @@ const invBtn = document.querySelector('#invBtn');
 const wpanel = document.createElement('div'); wpanel.id = 'wpanel'; document.body.appendChild(wpanel);
 const punchBtnEl = document.querySelector('#punchBtn');
 
+// --- v25.3: панель быстрой смены оружия (рядом с кнопкой «Огонь», без инвентаря) ---
+const wBarStyle = document.createElement('style');
+wBarStyle.textContent = `#wBar{display:none;position:fixed;right:178px;bottom:80px;flex-direction:column;gap:5px;z-index:3;touch-action:none}
+#wBar button{position:relative;width:62px;height:44px;border:1px solid #ffffff66;border-radius:11px;background:#102b3ccc;color:#fff;font:bold 12px Arial;cursor:pointer;box-shadow:0 3px 10px #0005;padding:2px;line-height:1.1;user-select:none;-webkit-user-select:none;touch-action:none}
+#wBar button b{color:#ffd36b;margin-right:3px}
+#wBar button i{display:block;font-style:normal;font-weight:normal;font-size:10px;opacity:.8}
+#wBar button.on{background:#f0c35bee;color:#182229;border-color:#fff}
+#wBar button.on b{color:#182229}
+#wBar button:active{transform:scale(0.94)}
+@media (pointer:fine){#wBar{right:14px;bottom:260px}}`;
+document.head.appendChild(wBarStyle);
+const wBar = document.createElement('div'); wBar.id = 'wBar'; document.body.appendChild(wBar);
+const W_SHORT = { pistol: 'Пист.', smg: 'SMG', shotgun: 'Дроб.', bazooka: 'Баз.' };
+let wBarKey = '', wBarHas = false;
+function updateWBar() {
+  const owned = WKEYS.filter(k => inv.owned[k]);
+  const key = owned.join(',') + '|' + (inv.current || '') + '|' + owned.map(k => inv.ammo[k] || 0).join(',');
+  if (key === wBarKey) return;
+  wBarKey = key; wBarHas = owned.length > 0;
+  let h = '';
+  for (const k of owned) h += `<button type="button" data-w="${k}" class="${inv.current === k ? 'on' : ''}"><b>${WKEYS.indexOf(k) + 1}</b>${W_SHORT[k] || WEAPONS[k].name}<i>${inv.ammo[k] || 0} патр.</i></button>`;
+  if (owned.length) h += `<button type="button" data-w="" class="${inv.current ? '' : 'on'}">Кулак<i>убрать</i></button>`;
+  wBar.innerHTML = h;
+}
+function updateWBarVis() {
+  const s = wBarHas && !player.dead && !carDriving && !dialogueOpen && !cinematic && !settingsOpen ? 'flex' : 'none';
+  if (wBar.style.display !== s) wBar.style.display = s;
+}
+wBar.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const k = b.dataset.w;
+  if (k) { if (inv.owned[k] && inv.current !== k) equip(k); }
+  else if (inv.current) equip(null);
+});
+wBar.addEventListener('click', e => e.stopPropagation());
+
+
 function updateWHud() {
   const t = inv.current;
   wHud.style.display = t ? 'block' : 'none';
   if (t) wHud.textContent = `${WEAPONS[t].name} · патроны: ${inv.ammo[t] || 0}`;
   punchBtnEl.textContent = t ? 'Огонь' : 'Удар';
+  updateWBar();
 }
 function equip(t) {
   if (inv.current) inv.last = inv.current;
@@ -4748,6 +4806,104 @@ addEventListener('keydown', e => {
 loadGfxSettings();
 applyGfxSettings(false);
 
+// --- v25.3: выбор управления авто на телефоне (джойстик / кнопки / наклон) ---
+const CAR_CTL_KEY = 'car_ctl_v1';
+let carCtl = 'stick';
+try { const sv = localStorage.getItem(CAR_CTL_KEY); if (['stick', 'buttons', 'tilt'].includes(sv)) carCtl = sv; } catch (e) {}
+const carPad = { l: 0, r: 0, gas: 0, brk: 0 };
+let carTiltSteer = 0, tiltRaw = 0, tiltHas = false, tiltZero = null, padCls = '';
+const optCarCtl = document.querySelector('#optCarCtl');
+optCarCtl.value = carCtl;
+
+const padStyle = document.createElement('style');
+padStyle.textContent = `#carL,#carR,#carGas,#carBrk,#tiltBox{display:none}
+body.carpad #stick,body.carpad #punchBtn,body.carpad #sprintBtn{display:none}
+body.carpad.cc-buttons #carL,body.carpad.cc-buttons #carR,body.carpad #carGas,body.carpad #carBrk{display:flex}
+body.carpad.cc-tilt #tiltBox{display:block}
+#carL,#carR{bottom:25px;width:84px;height:104px;border-radius:20px!important;font-size:34px;background:#102b3cdd;color:#fff}
+#carL{left:22px}#carR{left:114px}
+#carGas{right:0;bottom:0;width:74px;height:74px;background:#1f7a3fdd;color:#e8ffe8;font-size:13px}
+#carBrk{right:6px;bottom:82px;width:58px;height:58px;background:#8a2a2add;color:#ffe0dc;font-size:12px}
+#carL.down,#carR.down,#carGas.down,#carBrk.down{filter:brightness(1.5);transform:scale(0.94)}
+#tiltBox{position:absolute;left:22px;bottom:25px;width:150px;pointer-events:none;color:#fff;font:bold 11px Arial;text-shadow:0 1px 3px #000;text-align:center}
+#tiltBar{position:relative;height:16px;margin-top:4px;border-radius:8px;background:#102b3c99;border:2px solid #ffffff88}
+#tiltKnob{position:absolute;top:1px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#ffd36b}
+#tiltZero{margin-top:6px;pointer-events:auto;border:1px solid #ffffff88;border-radius:9px;padding:6px 10px;background:#102b3cdd;color:#9fd8ff;font:bold 11px Arial;cursor:pointer}`;
+document.head.appendChild(padStyle);
+
+const mobileEl = document.querySelector('#mobile'), mobBtnsEl = document.querySelector('#mobBtns');
+function mkPadBtn(id, txt, parent, key) {
+  const b = document.createElement('button');
+  b.id = id; b.type = 'button'; b.className = 'mobAct'; b.textContent = txt;
+  parent.appendChild(b);
+  const on = e => { e.preventDefault(); e.stopPropagation(); carPad[key] = 1; b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch (err) {} };
+  const off = () => { carPad[key] = 0; b.classList.remove('down'); };
+  b.addEventListener('pointerdown', on);
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off));
+  return b;
+}
+mkPadBtn('carL', '◀', mobileEl, 'l');
+mkPadBtn('carR', '▶', mobileEl, 'r');
+mkPadBtn('carGas', 'Газ', mobBtnsEl, 'gas');
+mkPadBtn('carBrk', 'Тормоз', mobBtnsEl, 'brk');
+const tiltBox = document.createElement('div');
+tiltBox.id = 'tiltBox';
+tiltBox.innerHTML = '<div id="tiltLbl">Руль: наклон</div><div id="tiltBar"><div id="tiltKnob"></div></div><button type="button" id="tiltZero">Сбросить ноль</button>';
+mobileEl.appendChild(tiltBox);
+const tiltKnobEl = tiltBox.querySelector('#tiltKnob'), tiltLblEl = tiltBox.querySelector('#tiltLbl');
+tiltBox.querySelector('#tiltZero').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tiltZero = null; });
+
+// угол поворота телефона вокруг оси экрана (по гравитации в плоскости экрана; знак не зависит от платформы)
+function onCarMotion(e) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || g.y == null || Math.hypot(g.x, g.y) < 2.5) return;
+  tiltRaw = Math.atan2(g.x, g.y); tiltHas = true;
+}
+function setCarCtl(mode, save = true) {
+  removeEventListener('devicemotion', onCarMotion);
+  carCtl = mode;
+  if (mode === 'tilt') { tiltHas = false; tiltZero = null; addEventListener('devicemotion', onCarMotion); }
+  carPad.l = carPad.r = carPad.gas = carPad.brk = 0; carTiltSteer = 0;
+  optCarCtl.value = mode;
+  if (save) { try { localStorage.setItem(CAR_CTL_KEY, mode); } catch (e) {} markProfileDirty(); }
+}
+optCarCtl.addEventListener('change', async () => {
+  const mode = optCarCtl.value;
+  if (mode === 'tilt' && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    let ok = false;
+    try { ok = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch (e) {}
+    if (!ok) { gToast('Нет доступа к датчикам наклона', '#6b2a2a'); setCarCtl('stick'); return; }
+  }
+  setCarCtl(mode);
+});
+setCarCtl(carCtl, false);
+
+// вызывается каждый кадр из updateCar: показывает нужные кнопки и считает руль по наклону
+function updateCarPad() {
+  const show = carDriving && mySeat === 0 && carCtl !== 'stick' && !player.dead;
+  const cls = show ? 'carpad cc-' + carCtl : '';
+  if (cls !== padCls) {
+    document.body.classList.remove('carpad', 'cc-buttons', 'cc-tilt');
+    if (cls) document.body.classList.add(...cls.split(' '));
+    padCls = cls;
+    carPad.l = carPad.r = carPad.gas = carPad.brk = 0; carTiltSteer = 0;
+    tiltZero = null;                       // ноль руля = как держишь телефон при посадке
+    for (const id of ['carL', 'carR', 'carGas', 'carBrk']) document.getElementById(id).classList.remove('down');
+  }
+  if (!show || carCtl !== 'tilt') return;
+  if (tiltHas) {
+    if (tiltZero === null) tiltZero = tiltRaw;
+    let d = tiltRaw - tiltZero;
+    d = -Math.atan2(Math.sin(d), Math.cos(d));          // поворот по часовой = вправо
+    const dz = 0.06;
+    const t = Math.abs(d) < dz ? 0 : (d - Math.sign(d) * dz) / 0.55;
+    carTiltSteer += (Math.max(-1, Math.min(1, t)) - carTiltSteer) * 0.35;
+  } else carTiltSteer = 0;
+  tiltKnobEl.style.left = `calc(50% + ${(carTiltSteer * 64).toFixed(1)}px)`;
+  const lbl = tiltHas ? 'Руль: наклон' : 'Нет датчика наклона';
+  if (tiltLblEl.textContent !== lbl) tiltLblEl.textContent = lbl;
+}
+
 // =========================================================
 // 16.5. ГЛАВНОЕ МЕНЮ И ПРОФИЛИ (v22)
 // =========================================================
@@ -4814,6 +4970,7 @@ function sanitizeProfile(raw) {
     if (io[k] && Number.isFinite(a) && a > 0) ia[k] = Math.min(9999, a);
   }
   p.inv = { owned: io, ammo: ia, current: io[iv.current] ? iv.current : null };
+  p.carCtl = ['stick', 'buttons', 'tilt'].includes(raw.carCtl) ? raw.carCtl : null;
   return p;
 }
 function readStore() {
@@ -4851,7 +5008,8 @@ function snapshotProfile() {
     money: Math.max(0, Math.floor(money)),
     mission: missionStage,
     wardrobe: { owned: { ...wardrobe.owned }, equipped: cloneOutfit(wardrobe.equipped) },
-    inv: { owned: { ...inv.owned }, ammo: { ...inv.ammo }, current: inv.current }
+    inv: { owned: { ...inv.owned }, ammo: { ...inv.ammo }, current: inv.current },
+    carCtl
   };
 }
 function saveActive(force = false) {
@@ -5114,6 +5272,7 @@ function startProfile(p) {
   wardrobe.equipped = cloneOutfit(p.wardrobe.equipped);
   applyOutfit(cj, wardrobe.equipped);
   inv.owned = { ...p.inv.owned }; inv.ammo = { ...p.inv.ammo }; inv.current = null; inv.last = null;
+  if (p.carCtl) setCarCtl(p.carCtl, false);
   fpGun.clear(); tpGun.clear();
   if (p.inv.current) equip(p.inv.current); else updateWHud();
 
@@ -6228,6 +6387,7 @@ function driveLocal(c, dt, elapsed) {
   const lockedUI = dialogueOpen || cinematic || settingsOpen || player.dead;
   let thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - joyY;
   let st = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joyX;
+  if (carCtl !== 'stick') { thr += carPad.gas - carPad.brk; st += carCtl === 'buttons' ? carPad.r - carPad.l : carTiltSteer; }
   let hb = !!(keys['Space'] || carHandTouch);
   if (lockedUI) { thr = 0; st = 0; hb = false; }
   thr = Math.max(-1, Math.min(1, thr)); st = Math.max(-1, Math.min(1, st));
@@ -6361,6 +6521,7 @@ function updateCar(dt, elapsed) {
   vehCollisions(dt, elapsed);   // v25: столкновения машин друг с другом
   vehUpdateAll(dt, elapsed);    // v25: стадии повреждений, дым, огонь, взрыв
   if (carDriving && myVeh) updateMySeat(dt);
+  updateCarPad();
 }
 
 // =========================================================
@@ -7402,6 +7563,7 @@ function animate() {
     clubLights[i].intensity = 2.1 + Math.sin(elapsed * 2.4 + i * 1.4) * 0.45;
   }
 
+  updateWBarVis();
   drawMinimap();
   renderer.render(scene, camera);
 }
