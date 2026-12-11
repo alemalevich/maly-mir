@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!--
   ╔══════════════════════════════════════════════════════════════════════════════════════╗
   ║ ДЛЯ НЕЙРОСЕТЕЙ И РАЗРАБОТЧИКОВ, КОТОРЫЕ ОБНОВЛЯЮТ ЭТУ ИГРУ — ПРОЧИТАЙ ПЕРЕД ПРАВКАМИ  ║
@@ -17,7 +20,7 @@
   ║ 6. Если у проекта есть server.js / package.json с полем version — синхронизируй тоже. ║
   ╚══════════════════════════════════════════════════════════════════════════════════════╝
 -->
-<title>Маленький 3D-мир v25.2</title>
+<title>Маленький 3D-мир v25.3</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -28,6 +31,9 @@
   #topActionRow{position:fixed;right:14px;top:198px;display:flex;flex-direction:row;gap:6px;z-index:2;pointer-events:none}
   .sideBtn{min-width:154px;padding:8px 12px;border:1px solid #ffffff55;border-radius:11px;font-size:13px;font-weight:bold;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px #0004;text-align:center}
   #camToggle{display:none;background:#102b3cdd;color:#ffd36b}
+  #fsBtn{display:none;background:#102b3cdd;color:#ffe082}
+  #fsFloat{display:none;position:fixed;right:10px;top:10px;z-index:70;padding:8px 12px;border:1px solid #ffffff66;border-radius:11px;background:#102b3cee;color:#ffe082;font-size:12px;font-weight:bold;cursor:pointer;box-shadow:0 4px 14px #0006}
+  #fsHint{display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);max-width:min(440px,calc(100% - 28px));padding:10px 14px;border-radius:12px;background:#102b3cf2;color:#fff;font:bold 13px/1.4 Arial,sans-serif;text-align:center;z-index:90;box-shadow:0 6px 20px #0007}
   #camToggle:hover{background:#183d54ee}
   #invBtn{display:none;background:#102b3cdd;color:#9fd8ff}
   #invBtn:hover{background:#183d54ee}
@@ -93,7 +99,8 @@
     #help{top:14px;left:14px;padding:6px 10px;font-size:11px}
     #topActionRow{left:14px;right:auto;top:48px;flex-direction:row;gap:6px}
     .sideBtn{min-width:auto;padding:7px 9px;font-size:11px}
-    #camToggle,#invBtn,#settingsBtn{display:inline-block}
+    #camToggle,#invBtn,#settingsBtn,#fsBtn{display:inline-block}
+    body.inmenu #fsFloat{display:block}
     #minimapWrap{top:84px;width:118px;height:118px}
     #minimapLegend{top:206px;font-size:9px;padding:3px 6px}
   }
@@ -108,7 +115,9 @@
   <button id="settingsBtn" class="sideBtn" type="button">Настройки (O)</button>
   <button id="camToggle" class="sideBtn" type="button">Вид: 1-е</button>
   <button id="invBtn" class="sideBtn" type="button">Инвентарь</button>
+  <button id="fsBtn" class="sideBtn" type="button">Полный экран</button>
 </div>
+<button id="fsFloat" type="button">Полный экран</button>
 <div id="interact">Нажми E / коснись, чтобы поговорить</div>
 <div id="dialogue"><b id="speaker">Карл</b><p id="line">Йо! Рад тебя видеть.</p><button id="nextLine">Дальше</button> <button id="declineMission" style="display:none;margin-left:8px;background:#d7e0e5">Не сейчас</button></div>
 <div id="missionHud"></div>
@@ -214,6 +223,11 @@ import * as THREE from 'three';
 //  • Пиши по-русски, для игрока, без технического жаргона. Старые записи не удалять.
 // =========================================================
 const CHANGELOG = [
+  { v: 'v25.3', date: '2026-12-12', title: 'Полноэкранный режим для телефонов', items: [
+    'Новое: кнопка «Полный экран» — в игре (слева сверху рядом с «Инвентарь») и в меню выбора героя (справа сверху); показывается на сенсорных экранах',
+    'На Android игра разворачивается на весь экран и пытается зафиксировать альбомную ориентацию',
+    'На iPhone Safari полный экран недоступен — кнопка подскажет, как запустить игру без панелей браузера через «На экран Домой»'
+  ] },
   { v: 'v25.2', date: '2026-12-12', title: 'Машины, оружие и окно «Что нового»', items: [
     'Новое: это окно «Что нового» — показывается при запуске перед выбором героя',
     'Исправлено: сквозь машины больше нельзя ходить и ездить — и целые, и горящие, и взорванные остовы твёрдые',
@@ -7398,6 +7412,46 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// =========================================================
+// ПОЛНОЭКРАННЫЙ РЕЖИМ ДЛЯ ТЕЛЕФОНОВ (v25.3)
+// Кнопка «Полный экран» есть в игре (ряд кнопок слева сверху) и в меню выбора героя (справа сверху). Показываются только на сенсорных экранах.
+// Android/iPad: настоящий fullscreen + попытка зафиксировать альбомную ориентацию. iPhone Safari fullscreen для страниц не умеет —
+// там показываем подсказку «На экран Домой» (мета-теги в <head> делают запуск оттуда без панелей браузера).
+// =========================================================
+{
+  const root = document.documentElement;
+  const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+  const fsEls = [document.querySelector('#fsBtn'), document.querySelector('#fsFloat')].filter(Boolean);
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) || navigator.standalone === true;
+  const hint = document.createElement('div');
+  hint.id = 'fsHint';
+  document.body.appendChild(hint);
+  let hintT = 0;
+  const showHint = txt => { hint.textContent = txt; hint.style.display = 'block'; clearTimeout(hintT); hintT = setTimeout(() => { hint.style.display = 'none'; }, 6000); };
+  const sync = () => {
+    const t = isFs() ? 'Выйти из полного' : 'Полный экран';
+    fsEls.forEach(b => { b.textContent = t; });
+    if (!isFs()) { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (err) {} }
+  };
+  async function toggleFullscreen() {
+    if (!canFs) { showHint('Этот браузер не умеет полный экран. На iPhone: «Поделиться» → «На экран Домой» — игра откроется без панелей Safari.'); return; }
+    try {
+      if (isFs()) {
+        if (document.exitFullscreen) await document.exitFullscreen(); else document.webkitExitFullscreen();
+      } else {
+        if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' }); else root.webkitRequestFullscreen();
+        try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (err) {}   // не везде разрешено — тогда просто остаётся как есть
+      }
+    } catch (err) { showHint('Не удалось включить полный экран'); }
+  }
+  if (standalone) fsEls.forEach(b => { b.style.display = 'none'; });   // уже запущено как приложение — кнопка не нужна
+  fsEls.forEach(b => b.addEventListener('click', e => { e.stopPropagation(); toggleFullscreen(); }));
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  sync();
+}
 </script>
 </body>
 </html>
