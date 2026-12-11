@@ -1943,11 +1943,11 @@ function fightTarget(tid) {
   if (tid === 'me') {
     if (player.dead) return null;
     const moving = !!(keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD'] || keys['ArrowUp'] || keys['ArrowDown'] || keys['ArrowLeft'] || keys['ArrowRight']) || Math.abs(joyX) + Math.abs(joyY) > 0.2 || carDriving;
-    return { id: 'me', x: player.pos.x, z: player.pos.z, moving, seated: carDriving };
+    return { id: 'me', x: player.pos.x, z: player.pos.z, moving, seated: carDriving, veh: carDriving ? myVeh : null, seat: mySeat };
   }
   const r = remotes.get(tid);
   if (!r || !r.seen || r.dead) return null;
-  return { id: tid, x: r.x, z: r.z, moving: Math.hypot(r.tx - r.x, r.tz - r.z) > 0.15, seated: r.seat != null };
+  return { id: tid, x: r.x, z: r.z, moving: Math.hypot(r.tx - r.x, r.tz - r.z) > 0.15, seated: r.seat != null, veh: r.veh || null, seat: r.seat };
 }
 
 // урон игроку от NPC: онлайн — через сервер (он рассылает hp всем), офлайн — напрямую
@@ -1957,6 +1957,37 @@ function npcDamage(tid, dmg, dx, dz) {
     if (ws && ws.readyState === 1 && myId) { msg.target = myId; netSend(msg); }
     else takePlayerDamage(dmg, dx, dz, 'Вас убил прохожий');
   } else { msg.target = tid; netSend(msg); }
+}
+
+// ---- NPC вытаскивает игрока из машины (мстительные бывшие водители и все, кто с тобой дерётся) ----
+const YANK_PHRASES = ['Вылезай!', 'Это моя тачка!', 'Выходи, говорю!', 'А ну вылазь!'];
+// возвращает [dirX, dirZ, скорость]: бежит к двери и, если машина почти стоит, вытаскивает сидящего
+function pedYankPlan(ped, f, tgt, dt, elapsed, ux, uz) {
+  const v = tgt.veh, sp = v.spec.seats[tgt.seat] || v.spec.seats[0], side = sp.x < 0 ? -1 : 1;
+  const door = v.localToWorld(side * (v.spec.halfW + 0.5), sp.z);
+  const dx = door[0] - ped.pos.x, dz = door[1] - ped.pos.z, dd = Math.hypot(dx, dz) || 0.001;
+  const slow = Math.abs(v.vf) < 4.5;
+  if (dd > 0.85 || !slow) { f.yankT = 0; return [dx / dd, dz / dd, ped.baseSpeed * 1.5]; }
+  if (!f.yankT) setReactionText(ped, pick(YANK_PHRASES));
+  f.yankT = (f.yankT || 0) + dt;
+  if (f.punchT <= 0) { f.punchT = 0.3; f.hitDone = true; ped.punching = true; ped.punchT0 = elapsed; }   // «дёргает» дверь/руку
+  if (f.yankT > 0.9 && (f.yankCd || 0) < elapsed) {
+    f.yankT = 0; f.yankCd = elapsed + 5;
+    pedYankOut(ped, tgt, ux, uz);
+  }
+  return [0, 0, 0];
+}
+function pedYankOut(ped, tgt, ux, uz) {
+  if (tgt.id === 'me') {
+    if (!carDriving || myVeh !== tgt.veh) return;
+    exitCar(true);                          // сообщит серверу, что место свободно
+    gToast('Вас вытащили из машины!', '#8a3a1c');
+    shakeAmt = Math.max(shakeAmt, 0.35);
+    shotSound(0.12, 0.08);
+  } else {
+    netSend({ t: 'npckick', target: tgt.id });   // сервер освободит место и разошлёт 'exit'
+  }
+  npcDamage(tgt.id, 5, ux, uz);
 }
 
 function npcShotFx(ped, sx, sy, sz, ex, ey, ez, type) {
@@ -2904,7 +2935,13 @@ function updatePedestrians(dt, elapsed) {
         if (f.punchT > 0) { f.punchT -= dt; if (f.punchT <= 0) ped.punching = false; }
         if (dist > 40) f.t = 0;
         const run = ped.baseSpeed * 1.5;
-        if (ped.gun) {
+        const wantYank = tgt.seated && tgt.veh && (!ped.gun || ped.revenge || ped.persona === 'brave') && dist < 14;
+        if (wantYank) {
+          const yp = pedYankPlan(ped, f, tgt, dt, elapsed, ux, uz);
+          dirX = yp[0]; dirZ = yp[1]; curSpeed = yp[2];
+          if (dist > 1.6 && yp[2] === 0) faceYaw = Math.atan2(-dx, -dz);
+          if (yp[2] === 0) f.t = Math.max(f.t, 4);   // не отваливаемся, пока тянем
+        } else if (ped.gun) {
           ped.drawn = true;
           if (f.losT <= 0) {
             f.losT = 0.3;
@@ -5603,13 +5640,21 @@ addEventListener('keydown', e => {
 });
 
 // ---------- посадка / высадка / пересадка ----------
+// расстояние от точки до ближайшего края кузова
+function vehBodyDist(v, x, z) {
+  const q = v.toLocal(x, z);
+  return Math.hypot(Math.max(Math.abs(q[0]) - v.spec.halfW, 0), Math.max(Math.abs(q[1]) - v.spec.halfL, 0));
+}
+const JACK_REACH = 2.8;   // до края кузова (машина трафика тормозит перед человеком в 2+ м, от центра это >4 м — раньше из-за этого угон «не срабатывал»)
 function nearestVehicle(maxD = 4.0) {
-  let best = null, bd = maxD;
+  let best = null, bs = 1;
   for (const v of vehicles.values()) {
     if (v.isAI) { if (Math.abs(v.vf) > TR_JACK_SPEED) continue; }   // на ходу угнать можно только медленную
     else if (v.firstFreeSeat() < 0) continue;
-    const d = Math.hypot(player.pos.x - v.x, player.pos.z - v.z);
-    if (d < bd) { bd = d; best = v; }
+    const lim = v.isAI ? JACK_REACH : maxD;
+    const d = v.isAI ? vehBodyDist(v, player.pos.x, player.pos.z) : Math.hypot(player.pos.x - v.x, player.pos.z - v.z);
+    const sc = d / lim;
+    if (sc < bs) { bs = sc; best = v; }
   }
   return best;
 }
@@ -5804,6 +5849,7 @@ function driveLocal(c, dt, elapsed) {
     c.crashCd = elapsed + 0.3;
     shakeAmt = Math.max(shakeAmt, Math.min(0.5, impact * 0.03));
     shotSound(Math.min(0.6, 0.15 + impact * 0.02), 0.14);
+    trOnCrash(c);
   }
 
   // сбивание пешеходов и игроков (сидящих в машинах не трогаем)
@@ -6209,7 +6255,9 @@ function trEnv() {
   return { vc, pd };
 }
 
+const TR_HONK_SOUND = false;   // звук гудка трафика (был слышен издалека и без видимой причины). true — вернуть
 function trHonk(x, z) {
+  if (!TR_HONK_SOUND) return;
   const d = Math.hypot(x - player.pos.x, z - player.pos.z);
   if (d > 55) return;
   try {
@@ -6222,6 +6270,29 @@ function trHonk(x, z) {
     for (const f of [410, 520]) { const o = actx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.35); }
   } catch (e) { /* без звука */ }
 }
+
+// ---------- жёсткая защита от «сквозного» проезда: пересечение прямоугольников кузовов (SAT) ----------
+// возвращает машину, с которой пересекается кузов c, если поставить его в (x, z, yaw)
+function trObbHit(c, x, z, yaw, margin) {
+  const hw = c.spec.halfW + margin, hl = c.spec.halfL + margin, s1 = Math.sin(yaw), c1 = Math.cos(yaw);
+  for (const o of vehicles.values()) {
+    if (o === c) continue;
+    const dx = o.x - x, dz = o.z - z;
+    if (dx * dx + dz * dz > 49) continue;
+    const s2 = Math.sin(o.yaw), c2 = Math.cos(o.yaw), ow = o.spec.halfW, ol = o.spec.halfL;
+    let sep = false;
+    for (let k = 0; k < 4 && !sep; k++) {
+      const ax = k === 0 ? c1 : k === 1 ? s1 : k === 2 ? c2 : s2, az = k === 0 ? -s1 : k === 1 ? c1 : k === 2 ? -s2 : c2;
+      const dist = Math.abs(dx * ax + dz * az);
+      const rA = hw * Math.abs(ax * c1 - az * s1) + hl * Math.abs(ax * s1 + az * c1);
+      const rB = ow * Math.abs(ax * c2 - az * s2) + ol * Math.abs(ax * s2 + az * c2);
+      if (dist > rA + rB) sep = true;
+    }
+    if (!sep) return o;
+  }
+  return null;
+}
+const _trG = { x: 0, z: 0, hx: 0, hz: 1 };
 
 // ---------- ИИ водителя (только хост) ----------
 function trDrive(c, dt, elapsed, env, actors) {
@@ -6275,7 +6346,7 @@ function trDrive(c, dt, elapsed, env, actors) {
       let list = trClaims.get(key);
       if (!list) trClaims.set(key, list = []);
       let ok = true;
-      if (dLine > -1.0 && !panic) for (const cl of list) if (cl.c !== c && trConflict(cl.t, ai.plan.turn)) { ok = false; break; }
+      if (dLine > -1.0) for (const cl of list) if (cl.c !== c && trConflict(cl.t, ai.plan.turn)) { ok = false; break; }
       if (ok) { ai.claim = { c, t: ai.plan.turn }; list.push(ai.claim); }
       else { waitBox = true; sGap = Math.min(sGap, Math.max(0.05, dLine)); }
     }
@@ -6288,18 +6359,29 @@ function trDrive(c, dt, elapsed, env, actors) {
   a = Math.max(-9, Math.min(am, a));
   ai.v = Math.max(0, ai.v + a * dt);
   if (kind && gap < 0.5 && vL < 0.5) ai.v = 0;
-  ai.s += ai.v * dt;
+  // последний рубеж: если следующий шаг пересёк бы другую машину — стоим (никакого проезда сквозь)
+  let grd = null, stepD = ai.v * dt;
+  if (stepD > 0.0005) {
+    const qg = trAheadPoint(ai, stepD, _trG);
+    grd = trObbHit(c, qg.x, qg.z, Math.atan2(-qg.hx, -qg.hz), 0.12);
+    if (grd) { ai.v = 0; stepD = 0; if (!blk) blk = grd; }
+  }
+  ai.s += stepD;
   c.aiBrake = a < -0.8 || (ai.v < 0.4 && (sigStop || waitBox || gap < 6));
 
   // гудок, взаимные блокировки, «застрял»
-  const blocked = ai.v < 0.3 && gap < 7 && !sigStop && !waitBox;
+  const blocked = ai.v < 0.3 && (gap < 7 || grd) && !sigStop && !waitBox;
   ai.blockT = blocked ? (ai.blockT || 0) + dt : Math.max(0, (ai.blockT || 0) - dt * 2);
   if (ai.honkCd <= 0 && ((kind === 2 && ai.blockT > 2.2) || ai.blockT > 7 || (panic && Math.random() < dt * 0.8))) {
     ai.honk = 0.55; ai.honkCd = 4.5; trHonk(c.x, c.z);
   }
-  // тупик внутри перекрёстка: проезжает сквозь только ОДНА из застрявших машин (с меньшим id), вторая уступает
-  if (ai.blockT > 5 && ai.stage === 'turn' && (!blk || !blk.ai || c.id < blk.id)) { ai.ghost = 3; ai.blockT = 0; }
-  if (ai.blockT > 40) { if (trRespawn(c, 40, 400) || trRespawn(c, 12, 400)) return; ai.blockT = 0; }
+  // взаимная блокировка (внутри перекрёстка или кузова упёрлись друг в друга): сквозь друг друга НЕ ездим —
+  // одна из машин (с большим id) переносится в другое место, вторая спокойно едет дальше
+  const deadlock = !!grd || ai.stage === 'turn';
+  if (ai.blockT > (deadlock ? 9 : 40) && (!deadlock || !blk || !blk.ai || c.id > blk.id || ai.blockT > 16)) {
+    if (trRespawn(c, 40, 400) || trRespawn(c, 12, 400)) return;
+    ai.blockT = 0;
+  }
 
   // позиция и курс по пути
   trAdvance(c);
@@ -6357,6 +6439,18 @@ function trHitActors(c, elapsed) {
   }
 }
 
+const TR_CRASH_PHRASES = ['Ты что, слепой?!', 'Куда прёшь?!', 'Мою машину!', 'Ну спасибо!', 'Ты ненормальный?!'];
+// игрок въехал в машину трафика: водитель останавливается на пару секунд и возмущается
+function trOnCrash(c) {
+  if (!trOK) return;
+  for (const t of trCars) {
+    if (t === c || !t.isAI) continue;
+    if (Math.hypot(t.x - c.x, t.z - c.z) > t.spec.halfL + c.spec.halfL + 1.2) continue;
+    if (isNpcHost() && t.ai) { t.ai.hold = 2.5 + Math.random() * 1.5; t.ai.panic = 0; }
+    const d = t.drv[0];
+    if (d && !d.reaction.sprite.visible) setReactionText(d, pick(TR_CRASH_PHRASES), true);
+  }
+}
 // паника: выстрелы/взрывы рядом → водители жмут газ и гудят
 function trPanic(x, z, r) {
   if (!trOK) return;
@@ -6406,7 +6500,11 @@ function trUpdateDrivers(dt, elapsed) {
       const has = v.seats[i] === 'npc';
       if (has && !v.drv[i]) trGetDriver(v, i);
       else if (!has && v.drv[i]) { trFreeDriver(v.drv[i]); v.drv[i] = null; }
-      if (v.drv[i]) pedSeatPose(v.drv[i].model, v, i, i === 0, elapsed);
+      const dr = v.drv[i];
+      if (dr) {
+        pedSeatPose(dr.model, v, i, i === 0, elapsed);
+        if (dr.reaction.sprite.visible) { dr.reactionTimer -= dt; if (dr.reactionTimer <= 0) dr.reaction.sprite.visible = false; }
+      }
     }
   }
 }
@@ -6429,7 +6527,7 @@ function trJackToPed(d, v, seat, w, dx, dz, fromX, fromZ, jacker) {
   }
   trFreeDriver(d);
   ped.jackOn = true; ped.persona = null; ped.gun = null; ped.foe = null; ped.next = null;
-  ped.hp = ped.maxHp; ped.ragdoll = null; ped.fight = null; ped.drawn = false; ped.punching = false;
+  ped.hp = ped.maxHp; ped.ragdoll = null; ped.fight = null; ped.drawn = false; ped.punching = false; ped.revenge = false;
   ped.hold = 0; ped.handsUp = false; ped.fleeT = 0; ped.robbed = false; ped.aimed = false; ped.pressure = 0;
   if (ped.pool) { scene.remove(ped.pool); ped.pool = null; }
   ensurePed(ped);                                  // новый характер, кошелёк и (возможно) оружие
@@ -6446,7 +6544,7 @@ function trJackToPed(d, v, seat, w, dx, dz, fromX, fromZ, jacker) {
   const fight = !!jacker && Math.random() < (JACK_FIGHT[ped.persona] ?? 0.3);
   if (fight) {
     if (!ped.gun && Math.random() < (JACK_GUN[ped.persona] || 0)) ped.gun = 'pistol';   // достал ствол
-    ped.afterHurt = 'fight'; ped.foe = jacker;
+    ped.afterHurt = 'fight'; ped.foe = jacker; ped.revenge = true;
     setReactionText(ped, pick(JACK_FIGHT_PHRASES));
   } else {
     ped.afterHurt = 'flee';
@@ -6544,10 +6642,10 @@ function trHostSim(dt, elapsed) {
   }
 }
 function trNetTick(dt, host) {
-  if (!host || !ws || ws.readyState !== 1 || remotes.size === 0) return;
+  if (!host || !ws || ws.readyState !== 1) return;
   trNetT -= dt;
   if (trNetT > 0) return;
-  trNetT = 0.1;
+  trNetT = remotes.size === 0 ? 0.25 : 0.1;   // в одиночку реже, но сервер должен знать, где машины (проверка угона)
   const d = [];
   for (let i = 0; i < trCars.length; i++) {
     const c = trCars[i];
