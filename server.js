@@ -54,7 +54,8 @@ const MAX_ENTER_DIST = 6.5;
 // Заброшенную угнанную машину хост возвращает в трафик ('tcar' → 'recycle').
 // TRAFFIC_COUNT должен совпадать с TR_COUNT в index.html.
 const TRAFFIC_COUNT = 12;
-const JACK_MAX_SPEED = 8.5;      // м/с: на большей скорости угнать нельзя
+const JACK_MAX_SPEED = 10;       // клиент не даёт угнать быстрее 8.5; запас на задержку снимков хоста
+const JACK_ENTER_DIST = 9;       // машина трафика тормозит в паре метров от человека, позиция от хоста чуть запаздывает      // м/с: на большей скорости угнать нельзя
 function trafficSeats(idx) {
   const s = ['npc', null, null, null];
   if (idx % 3 === 0) s[1] = 'npc';   // у каждой третьей машины есть пассажир
@@ -321,6 +322,15 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // NPC вытащил игрока из машины (только от хоста): освобождаем место, все получат обычный 'exit'
+    if (m.t === 'npckick') {
+      if (roomHost.get(roomName) !== id) return;
+      const tid = String(m.target);
+      if (!currentRoom.has(tid)) return;
+      releaseSeat(currentRoom, roomName, tid, null);
+      return;
+    }
+
     // хост возвращает брошенную угнанную машину обратно в трафик (в новом месте, вне видимости)
     if (m.t === 'tcar') {
       if (roomHost.get(roomName) !== id || m.a !== 'recycle') return;
@@ -342,11 +352,11 @@ wss.on('connection', (ws) => {
       const cars = getCars(roomName);
       if (m.a === 'jack') {
         // угон: сесть за руль едущей машины с NPC-водителем
-        if (me.dead) return;
-        if (findSeatOf(cars, id)) return;
+        if (me.dead) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (findSeatOf(cars, id)) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         const car = cars.get(String(m.c));
         if (!car || !car.traffic || car.seats[0] !== 'npc') { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
-        if (Math.hypot(me.x - car.x, me.z - car.z) > MAX_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (Math.hypot(me.x - car.x, me.z - car.z) > JACK_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         if (Math.abs(car.v) > JACK_MAX_SPEED) { ws.send(JSON.stringify({ t: 'car', a: 'deny', r: 'fast' })); return; }
         const ej = [];
         for (let i = 0; i < car.seats.length; i++) if (car.seats[i] === 'npc') { car.seats[i] = null; ej.push(i); }
