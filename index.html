@@ -3,7 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Маленький 3D-мир v22</title>
+<!--
+  ╔══════════════════════════════════════════════════════════════════════════════════════╗
+  ║ ДЛЯ НЕЙРОСЕТЕЙ И РАЗРАБОТЧИКОВ, КОТОРЫЕ ОБНОВЛЯЮТ ЭТУ ИГРУ — ПРОЧИТАЙ ПЕРЕД ПРАВКАМИ  ║
+  ║ 1. Любое обновление = НОВАЯ запись В НАЧАЛЕ массива CHANGELOG (поиск: "CHANGELOG").  ║
+  ║ 2. ОБЯЗАТЕЛЬНО ПОДНИМИ НОМЕР ВЕРСИИ в этой новой записи (поле v). Исправления —      ║
+  ║    v25.2 → v25.3, крупные новые возможности — v26.0. Нельзя оставлять старый номер.  ║
+  ║ 3. APP_VERSION, заголовок вкладки и строка статуса берут версию из CHANGELOG[0].v —   ║
+  ║    больше нигде руками её менять не нужно (но тег <title> ниже тоже поправь).        ║
+  ║ 4. Окно «Что нового» показывается при каждом запуске ПЕРЕД выбором героя и выводит    ║
+  ║    эту запись — пиши в ней по-русски, коротко и понятно игроку, что добавлено/починено.║
+  ║ 5. Старые записи НЕ удалять (они лежат в раскрывающемся списке «Предыдущие версии»).  ║
+  ║ 6. Если у проекта есть server.js / package.json с полем version — синхронизируй тоже. ║
+  ╚══════════════════════════════════════════════════════════════════════════════════════╝
+-->
+<title>Маленький 3D-мир v25.2</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -189,7 +203,48 @@
 <script type="module">
 import * as THREE from 'three';
 
-const APP_VERSION = 'v24.1';
+// =========================================================
+// ЖУРНАЛ ИЗМЕНЕНИЙ — окно «Что нового» перед выбором героя
+// ---------------------------------------------------------
+// ДЛЯ НЕЙРОСЕТЕЙ / РАЗРАБОТЧИКОВ (ОБЯЗАТЕЛЬНО К ИСПОЛНЕНИЮ):
+//  • Каждое обновление игры = НОВАЯ запись в НАЧАЛО этого массива (самая новая — первой).
+//  • В новой записи ВСЕГДА поднимай номер версии (v): мелкие правки +0.1 (v25.2 → v25.3), большие фичи — следующее целое (v26.0).
+//  • Старый номер оставлять нельзя. Версия игры = CHANGELOG[0].v, остальное подхватится само.
+//  • Формат: { v: 'v25.3', date: 'ГГГГ-ММ-ДД', title: 'коротко о главном', items: ['что добавлено / исправлено', ...] }
+//  • Пиши по-русски, для игрока, без технического жаргона. Старые записи не удалять.
+// =========================================================
+const CHANGELOG = [
+  { v: 'v25.2', date: '2026-12-12', title: 'Машины, оружие и окно «Что нового»', items: [
+    'Новое: это окно «Что нового» — показывается при запуске перед выбором героя',
+    'Исправлено: сквозь машины больше нельзя ходить и ездить — и целые, и горящие, и взорванные остовы твёрдые',
+    'Исправлено: сквозь едущие машины трафика и машины с другими игроками внутри тоже нельзя пройти',
+    'Мини-карта: метка показывает только последнюю машину, в которой ты сидел (взорванная — серая)',
+    'Оружие теперь точно наносит урон машинам, в том числе по занятым; прямое попадание из базуки взрывает машину сразу',
+    'Исправлено: в офлайне после загрузки профиля не покупались патроны в Ammu-Nation',
+    'Онлайн: здоровье машин синхронизируется точнее, починенная личная машина больше не взрывается сама от чужих выстрелов'
+  ] },
+  { v: 'v25', title: 'Здоровье машин', items: [
+    'У машин появилось скрытое здоровье: дым, пожар, взрыв и чёрный остов',
+    'Машины сталкиваются друг с другом и получают урон от пуль, взрывов и ударов о стены'
+  ] },
+  { v: 'v24.1', title: 'Угон и водители', items: [
+    'Выброшенные при угоне водители ведут себя по характеру: одни убегают, другие лезут в драку'
+  ] },
+  { v: 'v24', title: 'Трафик', items: [
+    'По городу ездят машины с NPC-водителями, работают светофоры, машину можно угнать'
+  ] },
+  { v: 'v23', title: 'Боевой ИИ', items: [
+    'NPC научились драться и стрелять, их поведение синхронизируется онлайн'
+  ] },
+  { v: 'v22', title: 'Меню и профили', items: [
+    'Главное меню с выбором и созданием героя (профили сохраняются)'
+  ] },
+  { v: 'v21', title: 'Транспорт', items: [
+    'Первая управляемая машина с местами для пассажиров'
+  ] }
+];
+const APP_VERSION = CHANGELOG[0].v;
+document.title = 'Маленький 3D-мир ' + APP_VERSION;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bd5f2);
@@ -3213,7 +3268,7 @@ wpanel.addEventListener('click', e => {
   const a = b.dataset.a, k = b.dataset.k, w = WEAPONS[k];
   if (a === 'close') { closeDialogue(); return; }
   if (a === 'buy' && money >= w.price) { money -= w.price; inv.owned[k] = true; inv.ammo[k] = (inv.ammo[k] || 0) + w.pack; updateMoney(); if (!inv.current) equip(k); }
-  if (a === 'ammo' && money >= w.packPrice) { money -= w.packPrice; inv.ammo[k] += w.pack; updateMoney(); }
+  if (a === 'ammo' && money >= w.packPrice) { money -= w.packPrice; inv.ammo[k] = (inv.ammo[k] || 0) + w.pack; updateMoney(); }
   if (a === 'equip') equip(inv.current === k ? null : k);
   updateWHud(); renderPanel();
 });
@@ -3244,13 +3299,23 @@ function shotSound(vol, dur) {
     s.buffer = buf; g.gain.value = vol; s.connect(g).connect(actx.destination); s.start();
   } catch (err) {}
 }
-function rayWall(o, d, max, start) {
+function rayWall(o, d, max, start, skipVeh) {
   for (let t = start; t < max; t += 0.3) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
     if (y < 0) return t;
-    for (const c of collisionBoxes) if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && y > c.minY && y < c.maxY) return t;
+    for (const c of collisionBoxes) if (!(skipVeh && c.veh) && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && y > c.minY && y < c.maxY) return t;
   }
   return max;
+}
+// v25.1: луч против кузовов машин (точно, по повёрнутому прямоугольнику, а не по грубой коробке): первая машина на пути пули
+function rayVehicle(o, d, max, start) {
+  for (let t = start; t < max; t += 0.2) {
+    const y = o.y + d.y * t;
+    if (y < 0) return null;
+    const v = vehAtPoint(o.x + d.x * t, y, o.z + d.z * t);
+    if (v) return { v, t };
+  }
+  return null;
 }
 // attacker: 'me' (я) или id удалённого игрока; punch — удар рукой (сильнее отбрасывает).
 // Не-хост не меняет NPC сам: он отправляет удар хосту, а результат приходит со снимками.
@@ -3312,7 +3377,8 @@ function fireWeapon() {
   let shown = false;
   for (let p = 0; p < w.pellets; p++) {
     _dir.set(_aim.x + (Math.random() - 0.5) * w.spread * 2, _aim.y + (Math.random() - 0.5) * w.spread * 2, _aim.z + (Math.random() - 0.5) * w.spread * 2).normalize();
-    const wallT = rayWall(_org, _dir, w.range, start);
+    const wallT = rayWall(_org, _dir, w.range, start, true);   // стены без кузовов машин — их считаем точнее ниже
+    const vh = rayVehicle(_org, _dir, wallT, start);
     let best = null, bestT = wallT, head = false;
     for (const ped of pedestrians) {
       if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
@@ -3332,6 +3398,14 @@ function fireWeapon() {
         if (tt < start || tt > bestT) continue;
         if (vx * vx + vy * vy + vz * vz - tt * tt < rad * rad) { best = null; bestRemote = r; bestT = tt; head = isHead; }
       }
+    }
+    if (vh && vh.t < bestT) {
+      // пуля попала в кузов. Человек в салоне этой машины получает пулю, любой другой за машиной — нет (кузов его закрывает)
+      const bx = _org.x + _dir.x * bestT, by = _org.y + _dir.y * bestT, bz = _org.z + _dir.z * bestT;
+      const inCar = (best || bestRemote) && vehAtPoint(bx, by, bz) === vh.v;
+      if (!inCar) { best = null; bestRemote = null; head = false; bestT = vh.t; }
+      vehDamage(vh.v, w.dmg * 0.5);
+      spawnPuff(_org.x + _dir.x * vh.t, _org.y + _dir.y * vh.t, _org.z + _dir.z * vh.t, 0, 0.4, 0, 0.08, 0.3, 0.25, 0xffd080, 0.9, true, 0);
     }
     if (bestRemote) { const dmg = head ? 100 : w.dmg; spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); netHit(bestRemote.id, dmg, _dir.x, _dir.z); }
     else if (best) { hurtPed(best, head ? 9999 : w.dmg, _dir.x, _dir.z); spawnBlood(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, _dir.x, _dir.z, head ? 16 : 9); } else if (p === 0 && bestT < w.range - 1) spawnPuff(_org.x + _dir.x * bestT, _org.y + _dir.y * bestT, _org.z + _dir.z * bestT, 0, 0.5, 0, 0.1, 0.6, 0.6, 0xaa9f90, 0.5, false, 0.2);
@@ -3450,6 +3524,7 @@ function launchRocket() {
 }
 function explode(p) {
   netBoom(p);
+  vehBlast(p, true);
   const mt = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.9 });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mt);
   ball.position.copy(p);
@@ -4030,6 +4105,8 @@ function connect() {
     else if (m.t === 'car') handleCarMsg(m);
     else if (m.t === 'cs') handleCarState(m);
     else if (m.t === 'trf') trApplySnapshot(m);
+    else if (m.t === 'vhp') vehNetHp(m);
+    else if (m.t === 'vexp') vehNetExp(m);
     else if (m.t === 'join') addRemote(m.id, m.name, m.hp ?? 100, !!m.dead, m.outfit || null, m.weapon || null);
     else if (m.t === 'leave') removeRemote(m.id);
     else if (m.t === 'nick') {
@@ -4064,6 +4141,7 @@ function connect() {
     } else if (m.t === 'boom') {
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
       blastFx(new THREE.Vector3(m.x, m.y, m.z));
+      vehBlast({ x: m.x, z: m.z }, false);
       if (isNpcHost()) panicPeds(m.x, m.z, 25, 4);
       shotSound(Math.max(0, 1 - d / 60), 0.5);
       if (d < 25) shakeAmt = Math.max(shakeAmt, 0.4 * (1 - d / 25));
@@ -4875,17 +4953,55 @@ document.body.appendChild(menuRoot);
 addEventListener('keydown', e => {
   if (!menuOpen) return;
   const t = e.target;
-  if (t && t.closest && t.closest('#menuRoot')) return;
+  if (t && t.closest && t.closest('#menuRoot, #newsRoot')) return;
   e.stopImmediatePropagation();
 }, true);
 addEventListener('keyup', e => {
   if (!menuOpen) return;
   const t = e.target;
-  if (t && t.closest && t.closest('#menuRoot')) return;
+  if (t && t.closest && t.closest('#menuRoot, #newsRoot')) return;
   e.stopImmediatePropagation();
 }, true);
 ['keydown', 'keyup', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchend', 'touchmove', 'wheel', 'contextmenu']
   .forEach(ev => menuRoot.addEventListener(ev, e => e.stopPropagation()));
+
+// ---------- окно «Что нового» (при каждом запуске, поверх меню выбора героя) ----------
+// Содержимое берётся из CHANGELOG выше — править здесь ничего не нужно.
+const newsStyle = document.createElement('style');
+newsStyle.textContent = `#newsRoot{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:#06121be6;color:#fff;font-family:Arial,sans-serif;touch-action:pan-y}
+#newsRoot .box{width:min(560px,100%);max-height:90vh;display:flex;flex-direction:column;border:1px solid #ffffff44;border-radius:18px;background:#142b36f2;box-shadow:0 14px 44px #000a;padding:18px 20px}
+#newsRoot .hd{font-size:clamp(20px,4.6vw,28px);font-weight:bold;letter-spacing:2px;color:#ffd36b;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#newsRoot .vb{font-size:15px;letter-spacing:0;background:#f0c35b;color:#222;border-radius:8px;padding:2px 9px}
+#newsRoot .dt{margin:6px 0 10px;font-size:13px;opacity:.8}
+#newsRoot .body{overflow-y:auto;overflow-x:hidden;font-size:14px;line-height:1.5;padding-right:4px}
+#newsRoot ul{margin:6px 0 10px;padding-left:20px}
+#newsRoot li{margin:5px 0}
+#newsRoot details{margin-top:8px;border-top:1px solid #ffffff2a;padding-top:8px}
+#newsRoot summary{cursor:pointer;color:#9df2a5;font-weight:bold}
+#newsRoot .ver{margin-top:10px;color:#ffd36b}
+#newsRoot button{margin-top:14px;border:0;border-radius:10px;padding:11px 14px;font-weight:bold;font-size:15px;cursor:pointer;background:#f0c35b;color:#222}`;
+document.head.appendChild(newsStyle);
+
+const newsRoot = document.createElement('div');
+newsRoot.id = 'newsRoot';
+{
+  const fmtDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
+  const list = a => '<ul>' + a.map(t => '<li>' + escHtml(t) + '</li>').join('') + '</ul>';
+  const cur = CHANGELOG[0];
+  const old = CHANGELOG.slice(1).map(e => '<div class="ver"><b>' + escHtml(e.v) + '</b>' + (e.date ? ' · ' + fmtDate(e.date) : '') + (e.title ? ' — ' + escHtml(e.title) : '') + '</div>' + list(e.items)).join('');
+  newsRoot.innerHTML = '<div class="box"><div class="hd">ЧТО НОВОГО <span class="vb">' + escHtml(cur.v) + '</span></div>'
+    + '<div class="dt">' + [fmtDate(cur.date), cur.title].filter(Boolean).map(escHtml).join(' · ') + '</div>'
+    + '<div class="body">' + list(cur.items) + (old ? '<details><summary>Предыдущие версии</summary>' + old + '</details>' : '') + '</div>'
+    + '<button id="newsGo">Продолжить</button></div>';
+}
+document.body.appendChild(newsRoot);
+function closeNews() { if (newsRoot.parentNode) newsRoot.remove(); }
+newsRoot.querySelector('#newsGo').addEventListener('click', closeNews);
+newsRoot.addEventListener('keydown', e => { if (e.code === 'Escape') closeNews(); });
+// игра под окном не должна видеть мышь/касания (клики по кнопке работают как обычно)
+['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchend', 'touchmove', 'wheel', 'contextmenu']
+  .forEach(ev => newsRoot.addEventListener(ev, e => e.stopPropagation()));
+setTimeout(() => { const b = newsRoot.querySelector('#newsGo'); if (b) b.focus(); }, 0);
 
 const menuState = { creating: null, confirmDel: null, draft: 'Игрок' };
 
@@ -5309,6 +5425,7 @@ const VEH_DEFS = [
 
 const vehicles = new Map();
 let myVeh = null, mySeat = -1;          // машина и место, где сижу я
+let lastVeh = null;                     // последняя машина, в которой я сидел (только она на мини-карте)
 let carDriving = false;                 // true, если я сижу в любой машине (водитель ИЛИ пассажир)
 let nearVeh = null, nearCar = false, carPrevThird = false, carHandTouch = false;
 let carCamDist = 6.4, carHudTxt = '', carGear = 1, carEngine = null;
@@ -5330,6 +5447,10 @@ class Vehicle {
     this.pitch = 0; this.roll = 0; this.axS = 0; this.prevVf = 0;
     this.thr = 0; this.hb = false; this.slip = 0; this.slipT = 0; this.netT = 0; this.braking = false;
     this.tv = 0; this.tst = 0; this.crashCd = 0;
+    // v25: скрытое здоровье (игроку НЕ показывается), стадии: 0 цела · 1 дымит · 2 горит · 3 взрыв
+    this.hp = 100; this.stage = 0; this.exploded = false; this.free = false; this.freeT = 0;
+    this.hitCd = 0; this.vcCd = 0; this.fxT = 0; this.wreckT = 0; this.spin = 0; this.sentStage = 0; this.sentT = 0;
+    this.home = { x, z, yaw };
     this.box = null;
     this.wheels = [];
     this.tailMat = null;
@@ -5386,7 +5507,7 @@ class Vehicle {
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const hw = this.spec.halfW - 0.04, hl = this.spec.halfL - 0.07;
     for (const c of collisionBoxes) {
-      if (c === this.box) continue;
+      if (c === this.box || c.dyn) continue;
       if (c.maxY < 0.2 || c.minY > 1.4) continue;
       if (x < c.minX - 3 || x > c.maxX + 3 || z < c.minZ - 3 || z > c.maxZ + 3) continue;
       for (const p of this.pts) {
@@ -5418,18 +5539,23 @@ class Vehicle {
   syncBox() {
     if (this.isAI) {
       // машина трафика едет: коробка двигается вместе с ней (игроки не проходят сквозь, пули не пролетают)
-      const b = this.buildBox(), r = 0.4;
+      const b = this.buildBox(), r = 0.3;   // меньше радиуса игрока (0.34): упёрся в машину — не «внутри»
       const inside = !player.dead && !carDriving && player.pos.x > b.minX - r && player.pos.x < b.maxX + r && player.pos.z > b.minZ - r && player.pos.z < b.maxZ + r;
       if (inside) { this.dropBox(); return; }   // не запираем человека внутри
+      b.dyn = true; b.veh = this;
       if (this.box) Object.assign(this.box, b); else { this.box = b; collisionBoxes.push(b); }
       return;
     }
-    const want = !this.occupied;
+    // v25.1: машина — твёрдая коробка в ЛЮБОМ состоянии (цела / дымит / горит / остов / с чужим водителем или пассажиром).
+    // Коробки нет только пока в салоне сижу я сам (иначе камера и посадка упираются в свою же машину).
+    // Попадания пуль считаются отдельно по кузову (rayVehicle), поэтому коробка пулям не мешает.
+    const want = !this.seats.includes('me');
     if (want && !this.box) {
-      const b = this.buildBox(), r = 0.45;
+      const b = this.buildBox(), r = 0.3;
       const overlap = player.pos.x > b.minX - r && player.pos.x < b.maxX + r && player.pos.z > b.minZ - r && player.pos.z < b.maxZ + r;
-      if (!overlap) { this.box = b; collisionBoxes.push(b); }
+      if (!overlap) { b.veh = this; b.dyn = vehIsDyn(this); this.box = b; collisionBoxes.push(b); }
     } else if (!want && this.box) this.dropBox();
+    else if (this.box) { Object.assign(this.box, this.buildBox()); this.box.dyn = vehIsDyn(this); }   // dyn — только для машин с водителем (их сталкивает vehCollisions)
   }
 
   // ---------- физика ----------
@@ -5466,7 +5592,8 @@ class Vehicle {
 
     // поворот кузова
     const stuck = c.hits(c.x, c.z, c.yaw);
-    let ny = c.yaw + c.yawVel * dt;
+    if (c.spin) { c.spin *= Math.exp(-dt * 2.2); if (Math.abs(c.spin) < 0.02) c.spin = 0; }
+    let ny = c.yaw + (c.yawVel + c.spin) * dt;
     if (!stuck && c.hits(c.x, c.z, ny)) { ny = c.yaw; c.yawVel *= -0.2; }
     c.yaw = ny;
 
@@ -5541,11 +5668,259 @@ class Vehicle {
     if (c.tailMat) c.tailMat.emissiveIntensity = c.braking ? 2.4 : 0.5;
     if (c.steerWheel) c.steerWheel.rotation.z = -c.stIn * 1.5;
 
-    c.poi.x = c.x; c.poi.z = c.z; c.poi.hidden = (c === myVeh) || c.isAI;
+    // на мини-карте — только последняя машина, в которой я сидел (пока я внутри — скрыта, горит/остов — серая)
+    c.poi.x = c.x; c.poi.z = c.z; c.poi.hidden = (c !== lastVeh) || (c === myVeh) || c.isAI;
+    c.poi.color = c.exploded ? '#8d8d8d' : '#ffb23e';
   }
 }
 
 for (const d of VEH_DEFS) new Vehicle(d.id, d.type, d.x, d.z, d.yaw).findFreeSpot();
+lastVeh = vehicles.get(VEH_DEFS[0].id) || null;   // до первой поездки метка стоит на личной машине
+
+// =========================================================
+// 18b. v25: ЗДОРОВЬЕ МАШИН, СТОЛКНОВЕНИЯ, ДЫМ / ОГОНЬ / ВЗРЫВ
+// =========================================================
+// У КАЖДОЙ машины (и игрока, и трафика) есть скрытое здоровье v.hp (0–100) — в интерфейсе его нет.
+//  • hp < VEH_SMOKE_HP  → машина дымит;  hp < VEH_FIRE_HP → горит (водители выпрыгивают) и через несколько секунд взрывается;
+//  • hp = 0 → взрыв сразу. Взрыв валит людей рядом, бьёт соседние машины, остаётся чёрный остов (позже возвращается).
+// Урон: столкновения машин и об стены (по скорости), пули, взрывы (ракета, чужая машина).
+// Физика столкновений: каждый считает отклик ТОЛЬКО своей машины (я — свою, хост — трафик), так сеть не нужна.
+// Сеть: 'vhp' — здоровье (при смене стадии), 'vexp' — взрыв. Что подкрутить — константы ниже.
+const VEH_MAX_HP = 100, VEH_SMOKE_HP = 55, VEH_FIRE_HP = 28;
+const VEH_BURN_RATE = 3.6;       // hp/с во время пожара (≈ 7–8 с до взрыва)
+const VEH_CRASH_FREE = 2.4;      // м/с: от какой скорости сближения машина трафика слетает с «рельс» и летит по физике
+const VEH_CRASH_DMG = 2.6;       // урон за каждый м/с сближения выше порога
+const VEH_WALL_DMG = 3.2;        // урон за каждый м/с удара о стену выше 4
+const VEH_BOUNCE = 0.32;         // упругость столкновений
+const VEH_BLAST_R = 9;           // радиус урона от взрыва машины, м
+const VEH_BLAST_PLAYER = 140;    // урон игроку в упор (спадает до ~0 на краю радиуса)
+const VEH_BLAST_PED = 300;       // то же для NPC
+const vehFireLight = new THREE.PointLight(0xff7a20, 0, 16);
+scene.add(vehFireLight);
+
+function vehStageOf(v) { return v.hp <= 0 ? 3 : v.hp < VEH_FIRE_HP ? 2 : v.hp < VEH_SMOKE_HP ? 1 : 0; }
+function vehSend(v) {
+  if (!(ws && ws.readyState === 1)) return;
+  const st = vehStageOf(v), now = clock.elapsedTime;
+  if (st !== v.sentStage || now - v.sentT > 0.5) { v.sentStage = st; v.sentT = now; v.hpDirty = false; netSend({ t: 'vhp', c: v.id, hp: +v.hp.toFixed(1) }); }
+  else v.hpDirty = true;   // v25.1: не успели (слишком часто) — досылаем позже в vehUpdateAll
+}
+function vehDamage(v, dmg, send = true) {
+  if (v.exploded || !(dmg > 0.5)) return;
+  v.hp = Math.max(0, v.hp - dmg);
+  if (send) vehSend(v);
+}
+function vehNetHp(m) { const v = vehicles.get(m.c); if (v && !v.exploded) v.hp = Math.min(v.hp, Number(m.hp) || 0); }
+function vehNetExp(m) { const v = vehicles.get(m.c); if (v) vehExplode(v, true); }
+
+// почерневший остов (материалы клонируем, чтобы не красить общие)
+function vehSetWreck(v, on) {
+  if (on) {
+    if (v._mats) return;
+    v._mats = new Map();
+    v.root.traverse(o => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+      v._mats.set(o, o.material);
+      const m = o.material.clone();
+      if (m.color) m.color.multiplyScalar(0.1);
+      if (m.emissive) { m.emissive.setScalar(0); m.emissiveIntensity = 0; }
+      o.material = m;
+    });
+  } else if (v._mats) {
+    for (const [o, m] of v._mats) { if (o.material !== m) o.material.dispose(); o.material = m; }
+    v._mats = null;
+  }
+}
+function vehRepair(v) {
+  v.hp = VEH_MAX_HP; v.stage = 0; v.exploded = false; v.free = false; v.freeT = 0; v.wreckT = 0; v.spin = 0; v.sentStage = 0;
+  vehSetWreck(v, false);
+}
+function vehMarkExploded(v) { v.exploded = true; v.hp = 0; v.stage = 3; v.wreckT = 40; vehSetWreck(v, true); }
+
+// ---------- взрыв машины ----------
+function vehExplode(v, remote) {
+  if (v.exploded) return;
+  v.exploded = true; v.hp = 0; v.stage = 3; v.free = false; v.wreckT = 0;
+  if (!remote) netSend({ t: 'vexp', c: v.id });
+  if (v.isAI) trApplyAbandon(v);          // водители вылетают (хост делает из них пешеходов — взрыв заденет их)
+  vehSetWreck(v, true);
+  v.vx = v.vz = v.vf = v.tv = 0;
+  const p = new THREE.Vector3(v.x, 1.0, v.z);
+  blastFx(p);
+  boomLight.position.copy(p); boomLight.intensity = 12; boomT = 0.25;
+  const dP = Math.hypot(player.pos.x - v.x, player.pos.z - v.z);
+  shotSound(Math.max(0.08, 1 - dP / 70), 0.7);
+  if (dP < 30) shakeAmt = Math.max(shakeAmt, 0.5 * (1 - dP / 30));
+  // я сам: в салоне — гибну, рядом — получаю урон по расстоянию
+  if (!player.dead) {
+    if (carDriving && myVeh === v) { exitCar(true); takePlayerDamage(120, 0, 0, 'Машина взорвалась'); }
+    else if (dP < VEH_BLAST_R) takePlayerDamage(Math.max(4, Math.round(VEH_BLAST_PLAYER * (1 - dP / VEH_BLAST_R))), (player.pos.x - v.x) / (dP || 1), (player.pos.z - v.z) / (dP || 1), 'Вас задел взрыв машины');
+  }
+  // соседние машины (каждый считает у себя, без рассылки)
+  for (const o of vehicles.values()) {
+    if (o === v) continue;
+    const d = Math.hypot(o.x - v.x, o.z - v.z);
+    if (d < VEH_BLAST_R) vehDamage(o, 90 * (1 - d / VEH_BLAST_R), false);
+  }
+  if (isNpcHost()) {
+    for (const ped of pedestrians) {
+      if (ped.state === 'DEAD' || !ped.model.rig.visible) continue;
+      const dx = ped.pos.x - v.x, dz = ped.pos.z - v.z, d = Math.hypot(dx, dz, 1.1 - p.y);
+      if (d < VEH_BLAST_R) {
+        // чем дальше, тем слабее, но выжившие всегда получают урон (и отлетают)
+        hurtPed(ped, Math.max(6, VEH_BLAST_PED * (1 - d / VEH_BLAST_R)), dx, dz);
+        spawnBlood(ped.pos.x, 1.2, ped.pos.z, dx / (d || 1), dz / (d || 1), ped.state === 'DEAD' ? 16 : 8);
+        if (ped.state === 'DEAD') { ped.velX *= 1.8; ped.velZ *= 1.8; ped.velY = 6; }
+      }
+    }
+    panicPeds(v.x, v.z, 25, 4);
+    trPanic(v.x, v.z, 30);
+  }
+}
+// взрыв ракеты / чужой машины задевает все машины вокруг
+function vehBlast(p, send) {
+  for (const v of vehicles.values()) {
+    const d = Math.hypot(v.x - p.x, v.z - p.z);
+    if (d < 7) vehDamage(v, 180 * (1 - d / 7), send);   // v25.1: прямое попадание ракеты (≈до 3 м от центра) взрывает машину сразу
+  }
+}
+// попадание пули: какая машина в этой точке
+function vehAtPoint(x, y, z) {
+  for (const v of vehicles.values()) {
+    if (y > v.spec.height + 0.1) continue;
+    if (Math.abs(v.x - x) > 4 || Math.abs(v.z - z) > 4) continue;
+    const q = v.toLocal(x, z);
+    if (Math.abs(q[0]) < v.spec.halfW + 0.1 && Math.abs(q[1]) < v.spec.halfL + 0.1) return v;
+  }
+  return null;
+}
+
+// ---------- физика столкновений машин ----------
+function vehIsDyn(v) { return !v.exploded && ((v === myVeh && mySeat === 0) || v.isAI || (v.seats[0] !== null && v.seats[0] !== 'me' && v.seats[0] !== 'npc')); }
+function vehOwned(v) { return (v === myVeh && mySeat === 0) || (v.isAI && isNpcHost()); }
+function vehRail(v) { return v.isAI && !v.free && !!v.ai; }
+function vehVel(v, owned) {
+  if (owned && !vehRail(v)) return [v.vx, v.vz];
+  return [-Math.sin(v.yaw) * v.vf, -Math.cos(v.yaw) * v.vf];
+}
+function vehSetVel(v, vx, vz) {
+  v.vx = vx; v.vz = vz; v.vf = -vx * Math.sin(v.yaw) - vz * Math.cos(v.yaw); v.tv = v.vf;
+}
+// пересечение прямоугольников кузовов: глубина и нормаль (от a к b)
+function vehSat(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  if (dx * dx + dz * dz > 36) return null;
+  const s1 = Math.sin(a.yaw), c1 = Math.cos(a.yaw), s2 = Math.sin(b.yaw), c2 = Math.cos(b.yaw);
+  const aw = a.spec.halfW - 0.04, al = a.spec.halfL - 0.05, bw = b.spec.halfW - 0.04, bl = b.spec.halfL - 0.05;
+  let best = 1e9, nx = 0, nz = 0;
+  for (let k = 0; k < 4; k++) {
+    const ax = k === 0 ? c1 : k === 1 ? s1 : k === 2 ? c2 : s2, az = k === 0 ? -s1 : k === 1 ? c1 : k === 2 ? -s2 : c2;
+    const dist = dx * ax + dz * az;
+    const rA = aw * Math.abs(ax * c1 - az * s1) + al * Math.abs(ax * s1 + az * c1);
+    const rB = bw * Math.abs(ax * c2 - az * s2) + bl * Math.abs(ax * s2 + az * c2);
+    const ov = rA + rB - Math.abs(dist);
+    if (ov <= 0) return null;
+    if (ov < best) { best = ov; const sg = dist < 0 ? -1 : 1; nx = ax * sg; nz = az * sg; }
+  }
+  return { d: best, nx, nz };
+}
+function vehCollisions(dt, elapsed) {
+  const dyn = [];
+  for (const v of vehicles.values()) if (vehIsDyn(v)) dyn.push(v);
+  for (let i = 0; i < dyn.length; i++) for (let j = i + 1; j < dyn.length; j++) {
+    const a = dyn[i], b = dyn[j], oa = vehOwned(a), ob = vehOwned(b);
+    if (!oa && !ob) continue;
+    const m = vehSat(a, b);
+    if (!m) continue;
+    const va = vehVel(a, oa), vb = vehVel(b, ob);
+    const vn = (va[0] - vb[0]) * m.nx + (va[1] - vb[1]) * m.nz;   // >0 — сближаются
+    const railA = vehRail(a), railB = vehRail(b);
+    const hard = vn > VEH_CRASH_FREE;
+    // машина трафика, в которую врезались, слетает с рельс и дальше едет по физике
+    if (oa && railA && hard) { trGoFree(a, va[0], va[1]); }
+    if (ob && railB && hard) { trGoFree(b, vb[0], vb[1]); }
+    const stA = oa && !vehRail(a), stB = ob && !vehRail(b);   // кого можно двигать
+    // вытолкнуть из пересечения
+    const both = stA && stB;
+    const ka = stA ? (both ? 0.5 : (ob && !stB ? 1 : 0.9)) : 0, kb = stB ? (both ? 0.5 : (oa && !stA ? 1 : 0.9)) : 0;
+    if (ka) { a.x -= m.nx * m.d * ka; a.z -= m.nz * m.d * ka; }
+    if (kb) { b.x += m.nx * m.d * kb; b.z += m.nz * m.d * kb; }
+    if (vn > 0) {
+      const j2 = (1 + VEH_BOUNCE) * vn / 2;
+      const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+      if (stA) {
+        vehSetVel(a, va[0] - j2 * m.nx, va[1] - j2 * m.nz);
+        const rx = cx - a.x, rz = cz - a.z;
+        a.spin = Math.max(-4, Math.min(4, a.spin + (rz * -j2 * m.nx - rx * -j2 * m.nz) * 0.35));
+      }
+      if (stB) {
+        vehSetVel(b, vb[0] + j2 * m.nx, vb[1] + j2 * m.nz);
+        const rx = cx - b.x, rz = cz - b.z;
+        b.spin = Math.max(-4, Math.min(4, b.spin + (rz * j2 * m.nx - rx * j2 * m.nz) * 0.35));
+      }
+      const dmg = Math.max(0, vn - 2.2) * VEH_CRASH_DMG;
+      if (dmg > 0) {
+        if (oa && a.hitCd < elapsed) { a.hitCd = elapsed + 0.25; vehDamage(a, dmg); }
+        if (ob && b.hitCd < elapsed) { b.hitCd = elapsed + 0.25; vehDamage(b, dmg); }
+      }
+      if (vn > 3 && a.vcCd < elapsed && b.vcCd < elapsed) {
+        a.vcCd = b.vcCd = elapsed + 0.3;
+        const dP = Math.hypot(player.pos.x - cx, player.pos.z - cz);
+        if (dP < 45) shotSound(Math.min(0.5, (0.1 + vn * 0.02)) * (1 - dP / 45), 0.14);
+        for (let k = 0; k < 4; k++) spawnPuff(cx, 0.7, cz, (Math.random() - 0.5) * 3, 0.5 + Math.random(), (Math.random() - 0.5) * 3, 0.1, 0.4, 0.35, 0xffc060, 0.9, true, 0);
+        if (a === myVeh || b === myVeh) { shakeAmt = Math.max(shakeAmt, Math.min(0.5, vn * 0.03)); trOnCrash(myVeh); }
+      }
+    }
+  }
+}
+
+// ---------- стадии, пожар, эффекты ----------
+function vehIgnite(v) {
+  if (isNpcHost() && v.isAI && !v.free) trGoFree(v, v.vx, v.vz);   // горящая машина тормозит, водители выпрыгивают
+  if (v === myVeh) gToast('Машина горит! Выбирайтесь!', '#8a3a1c');
+}
+function vehFx(v, dt) {
+  const smolder = v.exploded && v.wreckT < 45;
+  if (v.stage < 1 && !smolder) return;
+  const cdx = v.x - camera.position.x, cdz = v.z - camera.position.z;
+  if (cdx * cdx + cdz * cdz > 6400) return;
+  v.fxT -= dt;
+  if (v.fxT > 0) return;
+  const fire = !v.exploded && v.stage >= 2, burnWreck = v.exploded && v.wreckT < 18;
+  v.fxT = fire ? 0.05 : (v.exploded ? 0.14 : 0.1);
+  const sp = v.spec, w = v.localToWorld((Math.random() - 0.5) * 0.9, -sp.halfL * 0.5 + (Math.random() - 0.5) * 0.8), y = v.y + 0.95;
+  if (fire || burnWreck) {
+    const k = (Math.random() * 3) | 0;
+    spawnPuff(w[0], y, w[1], (Math.random() - 0.5) * 0.6, 1.1 + Math.random() * 1.0, (Math.random() - 0.5) * 0.6, 0.35, 0.95, 0.45 + Math.random() * 0.2, [0xffd060, 0xff8a20, 0xff5a10][k], 0.9, true, 1.2);
+    if (Math.random() < 0.6) spawnPuff(w[0], y + 0.3, w[1], (Math.random() - 0.5) * 0.8, 0.8 + Math.random() * 0.6, (Math.random() - 0.5) * 0.8, 0.5, 2.1, 2.0 + Math.random() * 0.8, 0x1c1c1c, 0.62, false, 1.0);
+  } else {
+    const dark = v.exploded || v.hp < 40;
+    spawnPuff(w[0], y, w[1], (Math.random() - 0.5) * 0.5, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.5, 0.25, 1.2, 1.6 + Math.random() * 0.6, dark ? 0x4a4a4a : 0x9a9a9a, dark ? 0.5 : 0.4, false, 0.9);
+  }
+}
+function vehUpdateAll(dt, elapsed) {
+  let fl = null, fd = 1600;
+  for (const v of vehicles.values()) {
+    if (!v.exploded) {
+      const st = vehStageOf(v);
+      if (st > v.stage) { v.stage = st; if (st === 2) vehIgnite(v); }
+      else if (st < v.stage) v.stage = st;
+      if (v.stage === 2) v.hp -= VEH_BURN_RATE * dt;
+      if (v.stage >= 3 || v.hp <= 0) vehExplode(v, false);
+    } else {
+      v.wreckT += dt;
+      if (!v.pool && v.wreckT > 90 && !v.occupied) { vehRepair(v); v.setPose(v.home.x, v.home.z, v.home.yaw); }   // личная машина возвращается
+    }
+    if (v.hpDirty && !v.exploded) vehSend(v);
+    vehFx(v, dt);
+    if ((v.stage === 2 && !v.exploded) || (v.exploded && v.wreckT < 18)) {
+      const d2 = (v.x - camera.position.x) ** 2 + (v.z - camera.position.z) ** 2;
+      if (d2 < fd) { fd = d2; fl = v; }
+    }
+  }
+  if (fl) { vehFireLight.position.set(fl.x, 1.6, fl.z); vehFireLight.intensity = 2 + Math.random() * 2; }
+  else vehFireLight.intensity = 0;
+}
 
 // ---------- сидячая поза персонажа (для меня и для других игроков) ----------
 function seatPose(model, v, seat, isDriver) {
@@ -5649,6 +6024,7 @@ const JACK_REACH = 2.8;   // до края кузова (машина трафи
 function nearestVehicle(maxD = 4.0) {
   let best = null, bs = 1;
   for (const v of vehicles.values()) {
+    if (v.exploded) continue;   // остов: ни сесть, ни угнать
     if (v.isAI) { if (Math.abs(v.vf) > TR_JACK_SPEED) continue; }   // на ходу угнать можно только медленную
     else if (v.firstFreeSeat() < 0) continue;
     const lim = v.isAI ? JACK_REACH : maxD;
@@ -5659,7 +6035,7 @@ function nearestVehicle(maxD = 4.0) {
   return best;
 }
 function requestEnterCar(v) {
-  if (carDriving || player.dead || !v) return;
+  if (carDriving || player.dead || !v || v.exploded) return;
   if (v.isAI) {   // угон
     if (Math.abs(v.vf) > TR_JACK_SPEED) { gToast('Машина едет слишком быстро', '#8a3a1c'); return; }
     if (ws && ws.readyState === 1) netSend({ t: 'car', a: 'jack', c: v.id }); else trJackLocal(v);
@@ -5670,10 +6046,10 @@ function requestEnterCar(v) {
   else enterVehicleLocal(v, v.firstFreeSeat());
 }
 function enterVehicleLocal(v, seat) {
-  if (carDriving) return;
+  if (carDriving || v.exploded) return;
   if (player.dead) { netSend({ t: 'car', a: 'exit', x: v.x, z: v.z, yaw: v.yaw }); return; }
   carDriving = true;
-  myVeh = v; mySeat = seat;
+  myVeh = v; mySeat = seat; lastVeh = v;
   v.seats[seat] = 'me';
   v.syncBox();
   carPrevThird = player.thirdPerson;
@@ -5710,7 +6086,7 @@ function findVehicleExit(v, seat) {
 function exitCar(force = false, fromServer = false) {
   if (!carDriving || !myVeh) return false;
   const v = myVeh, seat = mySeat;
-  if (!force && Math.hypot(v.vx, v.vz) > 3.5) { gToast('Остановите машину, чтобы выйти', '#8a3a1c'); return false; }
+  if (!force && Math.hypot(v.vx, v.vz) > (v.stage >= 2 ? 9 : 3.5)) { gToast('Остановите машину, чтобы выйти', '#8a3a1c'); return false; }
   carDriving = false; carHandTouch = false;
   v.seats[seat] = null;
   if (seat === 0) { v.vx = v.vz = v.vf = v.tv = 0; v.yawVel = 0; }
@@ -5786,6 +6162,9 @@ function applyCarsWelcome(list) {
     let v = vehicles.get(d.c);
     if (!v) v = new Vehicle(d.c, d.type, Number(d.x) || 0, Number(d.z) || 0, Number(d.yaw) || 0);
     v.seats.fill(null);
+    vehRepair(v);
+    if (d.hp != null && d.hp < VEH_MAX_HP) v.hp = Number(d.hp) || 0;
+    if (d.ex) vehMarkExploded(v);
     if (v.pool) v.traffic = !!d.tr;
     if (!(v.pool && v.traffic && isNpcHost())) v.setPose(Number(d.x) || 0, Number(d.z) || 0, Number(d.yaw) || 0);   // хост сам расставляет трафик
     (d.seats || []).forEach((sid, i) => {
@@ -5802,6 +6181,7 @@ function handleCarMsg(m) {
   if (!v) return;
   if (m.a === 'jack') { trDoJack(v, m.id, m.x, m.z, m.yaw, m.v, m.ej); return; }
   if (m.a === 'recycle') { trApplyRecycle(v, m.seats, m.x, m.z, m.yaw); return; }
+  if (m.a === 'abandon') { trApplyAbandon(v); return; }
   if (m.a === 'enter') {
     if (!v.occupied) v.setPose(m.x, m.z, m.yaw);
     if (m.id === myId) enterVehicleLocal(v, m.s); else setRemoteSeat(m.id, v, m.s);
@@ -5850,6 +6230,7 @@ function driveLocal(c, dt, elapsed) {
     shakeAmt = Math.max(shakeAmt, Math.min(0.5, impact * 0.03));
     shotSound(Math.min(0.6, 0.15 + impact * 0.02), 0.14);
     trOnCrash(c);
+    vehDamage(c, (impact - 4) * VEH_WALL_DMG);
   }
 
   // сбивание пешеходов и игроков (сидящих в машинах не трогаем)
@@ -5963,6 +6344,8 @@ function updateCar(dt, elapsed) {
     v.syncBox();
     v.updateVisual(dt);
   }
+  vehCollisions(dt, elapsed);   // v25: столкновения машин друг с другом
+  vehUpdateAll(dt, elapsed);    // v25: стадии повреждений, дым, огонь, взрыв
   if (carDriving && myVeh) updateMySeat(dt);
 }
 
@@ -6163,6 +6546,7 @@ function trStart(c, pos, speed) {
     ix: pos.nx, iz: pos.nz, d: pos.d, stage: 'lane', seq: null, k: 0, s: 0, v: speed, plan: null, lane: null,
     vmax: 10.5 + Math.random() * 3.5, blockT: 0, ghost: 0, panic: 0, hold: 0, honk: 0, honkCd: 0, farT: 0, hitCd: {}, claim: null
   };
+  c.free = false; c.freeT = 0; c.spin = 0;
   ai.lane = trMakePath([{ x: pos.x, z: pos.z }, trEntry(ai.ix, ai.iz, ai.d)]);
   trPlan(c);
   c.setPose(pos.x, pos.z, trYaw(pos.d));
@@ -6593,7 +6977,7 @@ function trDoJack(v, id, x, z, yaw, spd, ej) {
   const jx = me ? player.pos.x : (rr ? rr.x : x), jz = me ? player.pos.z : (rr ? rr.z : z);
   const list = Array.isArray(ej) ? ej : v.seats.map((s, i) => (s === 'npc' ? i : -1)).filter(i => i >= 0);
   for (const i of list) trEject(v, i, jx, jz, me ? 'me' : id);
-  v.traffic = false; v.ai = null; v.aiBrake = false; v.honkOn = false;
+  v.traffic = false; v.ai = null; v.aiBrake = false; v.honkOn = false; v.free = false;
   v.seats.fill(null);
   v.setPose(x, z, yaw);
   const s = Number(spd) || 0;
@@ -6609,11 +6993,48 @@ function trJackLocal(v) {
 // вернуть брошенную угнанную машину в трафик
 function trApplyRecycle(v, seats, x, z, yaw) {
   for (let i = 0; i < v.drv.length; i++) if (v.drv[i]) { trFreeDriver(v.drv[i]); v.drv[i] = null; }
+  vehRepair(v);
   v.traffic = true; v.ai = null;
   v.seats.fill(null);
   for (let i = 0; i < v.seats.length; i++) v.seats[i] = seats && seats[i] === 'npc' ? 'npc' : null;
   v.setPose(x, z, yaw);
   if (isNpcHost() && !trSnap(v)) trRespawn(v, 30, 400);
+}
+
+// ---------- v25: машина трафика, которую ударили, едет по физике (слетает с рельс) ----------
+function trGoFree(c, vx, vz) {
+  if (!c.isAI || c.free) return;
+  trRelease(c);
+  c.ai = null; c.free = true; c.freeT = 0; c.aiBrake = true; c.stIn = 0;
+  vehSetVel(c, vx, vz);
+}
+function trFreeStep(c, dt, elapsed) {
+  c.thr = 0; c.hb = true; c.aiBrake = true;
+  const n = Math.max(1, Math.ceil(dt / 0.0167)), h = dt / n;
+  let impact = 0;
+  for (let i = 0; i < n; i++) impact = Math.max(impact, c.step(h, 0, 0, true));
+  if (impact > 4 && c.hitCd < elapsed) { c.hitCd = elapsed + 0.25; vehDamage(c, (impact - 4) * VEH_WALL_DMG); }
+  const sp = Math.hypot(c.vx, c.vz);
+  c.freeT = sp < 0.7 ? c.freeT + dt : 0;
+  if (c.stage >= 2) { if (sp < 3) trAbandon(c); return; }      // горит — водители выпрыгивают, как только машина замедлилась
+  if (c.freeT > 2) {                                           // успокоилась: пробуем вернуться в поток, иначе водители бросают её
+    if (!trSnap(c)) trAbandon(c);
+  }
+}
+// водители бросают машину (она остаётся на месте как обычная; хост позже вернёт её в трафик)
+function trAbandon(c) {
+  if (!c.isAI) return;
+  if (ws && ws.readyState === 1) netSend({ t: 'tcar', a: 'abandon', c: c.id });
+  trApplyAbandon(c);
+}
+function trApplyAbandon(v) {
+  if (!v.traffic) return;
+  trRelease(v);
+  const list = v.seats.map((s, i) => (s === 'npc' ? i : -1)).filter(i => i >= 0);
+  for (const i of list) trEject(v, i, v.x, v.z, null);
+  v.traffic = false; v.ai = null; v.free = false; v.aiBrake = false; v.honkOn = false;
+  v.seats.fill(null);
+  v.syncBox();
 }
 
 // ---------- хост: общий цикл ----------
@@ -6622,8 +7043,11 @@ function trHostSim(dt, elapsed) {
   const env = trEnv(), actors = allActors();
   for (const c of trCars) {
     if (c.isAI) {
-      if (!c.ai && !trSnap(c)) trRespawn(c, 20, 400);
-      if (c.ai) trDrive(c, dt, elapsed, env, actors);
+      if (c.free) trFreeStep(c, dt, elapsed);
+      else {
+        if (!c.ai && !trSnap(c)) trRespawn(c, 20, 400);
+        if (c.ai) trDrive(c, dt, elapsed, env, actors);
+      }
     } else if (!c.traffic && !c.occupied) {
       c.idleT = (c.idleT || 0) + dt;
       if (c.idleT > 50 && (c.recycleT || 0) < elapsed) {
@@ -6649,7 +7073,7 @@ function trNetTick(dt, host) {
   const d = [];
   for (let i = 0; i < trCars.length; i++) {
     const c = trCars[i];
-    if (!c.isAI || !c.ai) continue;
+    if (!c.isAI || !(c.ai || c.free)) continue;
     d.push([i, +c.x.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.vf.toFixed(2), +c.stIn.toFixed(2), (c.aiBrake ? 1 : 0) | (c.ai.honk > 0 ? 2 : 0)]);
   }
   netSend({ t: 'trf', d, sg: +trSigClock().toFixed(2) });
