@@ -47,12 +47,30 @@ const CAR_DEFS = [
 ];
 const MAX_ENTER_DIST = 6.5;
 
+// ---- ТРАФИК (v24) ----
+// Машины-«пулы» tr0..tr{N-1}. Едут сами (их симулирует хост комнаты, см. index.html, раздел 19).
+// В сидениях сидят NPC — в seats это строка 'npc'. Игрок может угнать машину ('jack'):
+// NPC выбрасываются, машина становится обычной (traffic=false) и управляется игроком.
+// Заброшенную угнанную машину хост возвращает в трафик ('tcar' → 'recycle').
+// TRAFFIC_COUNT должен совпадать с TR_COUNT в index.html.
+const TRAFFIC_COUNT = 12;
+const JACK_MAX_SPEED = 8.5;      // м/с: на большей скорости угнать нельзя
+function trafficSeats(idx) {
+  const s = ['npc', null, null, null];
+  if (idx % 3 === 0) s[1] = 'npc';   // у каждой третьей машины есть пассажир
+  if (idx % 4 === 1) s[2] = 'npc';   // у некоторых — ещё и на заднем сиденье
+  return s;
+}
+
 const roomCars = new Map(); // имя комнаты -> Map(id машины -> состояние)
 function getCars(name) {
   if (!roomCars.has(name)) {
     const m = new Map();
     for (const d of CAR_DEFS) {
-      m.set(d.c, { c: d.c, type: d.type, x: d.x, z: d.z, yaw: d.yaw, seats: new Array(d.seats).fill(null) });
+      m.set(d.c, { c: d.c, type: d.type, pool: false, traffic: false, v: 0, x: d.x, z: d.z, yaw: d.yaw, seats: new Array(d.seats).fill(null) });
+    }
+    for (let i = 0; i < TRAFFIC_COUNT; i++) {
+      m.set('tr' + i, { c: 'tr' + i, type: 'sedan', pool: true, traffic: true, idx: i, v: 0, x: 0, z: 0, yaw: 0, seats: trafficSeats(i) });
     }
     roomCars.set(name, m);
   }
@@ -60,12 +78,13 @@ function getCars(name) {
 }
 function carsSnapshot(name) {
   return [...getCars(name).values()].map(car => ({
-    c: car.c, type: car.type, x: car.x, z: car.z, yaw: car.yaw, seats: car.seats.slice()
+    c: car.c, type: car.type, x: car.x, z: car.z, yaw: car.yaw, seats: car.seats.slice(),
+    tr: car.traffic ? 1 : 0, v: car.v || 0
   }));
 }
 function cleanSeats(room, car) {
   for (let i = 0; i < car.seats.length; i++) {
-    if (car.seats[i] && !room.has(car.seats[i])) car.seats[i] = null;
+    if (car.seats[i] && car.seats[i] !== 'npc' && !room.has(car.seats[i])) car.seats[i] = null;
   }
 }
 function findSeatOf(cars, id) {
@@ -283,13 +302,64 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // ---- ТРАФИК: хост шлёт позиции машин, сервер запоминает их (для проверки угона) и ретранслирует ----
+    if (m.t === 'trf') {
+      if (roomHost.get(roomName) !== id) return;
+      if (!Array.isArray(m.d) || m.d.length > 24) return;
+      const cars = getCars(roomName), out = [];
+      for (const e of m.d) {
+        if (!Array.isArray(e)) continue;
+        const car = cars.get('tr' + (e[0] | 0));
+        if (!car || !car.traffic || car.seats[0] !== 'npc') continue;
+        car.x = clampNum(e[1], -120, 120, car.x);
+        car.z = clampNum(e[2], -120, 120, car.z);
+        car.yaw = clampNum(e[3], -1000, 1000, car.yaw);
+        car.v = clampNum(e[4], -40, 40, 0);
+        out.push([e[0] | 0, car.x, car.z, car.yaw, car.v, clampNum(e[5], -1, 1, 0), clampNum(e[6], 0, 15, 0) | 0]);
+      }
+      broadcast(currentRoom, { t: 'trf', d: out, sg: clampNum(m.sg, 0, 1e7, 0) }, id);
+      return;
+    }
+
+    // хост возвращает брошенную угнанную машину обратно в трафик (в новом месте, вне видимости)
+    if (m.t === 'tcar') {
+      if (roomHost.get(roomName) !== id || m.a !== 'recycle') return;
+      const car = getCars(roomName).get(String(m.c));
+      if (!car || !car.pool || car.traffic) return;
+      cleanSeats(currentRoom, car);
+      if (car.seats.some(s => s !== null)) return;
+      car.traffic = true;
+      car.seats = trafficSeats(car.idx);
+      car.x = clampNum(m.x, -120, 120, car.x);
+      car.z = clampNum(m.z, -120, 120, car.z);
+      car.yaw = clampNum(m.yaw, -1000, 1000, car.yaw);
+      car.v = 0;
+      broadcast(currentRoom, { t: 'car', a: 'recycle', c: car.c, x: car.x, z: car.z, yaw: car.yaw, seats: car.seats.slice() });
+      return;
+    }
+
     if (m.t === 'car') {
       const cars = getCars(roomName);
+      if (m.a === 'jack') {
+        // угон: сесть за руль едущей машины с NPC-водителем
+        if (me.dead) return;
+        if (findSeatOf(cars, id)) return;
+        const car = cars.get(String(m.c));
+        if (!car || !car.traffic || car.seats[0] !== 'npc') { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (Math.hypot(me.x - car.x, me.z - car.z) > MAX_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (Math.abs(car.v) > JACK_MAX_SPEED) { ws.send(JSON.stringify({ t: 'car', a: 'deny', r: 'fast' })); return; }
+        const ej = [];
+        for (let i = 0; i < car.seats.length; i++) if (car.seats[i] === 'npc') { car.seats[i] = null; ej.push(i); }
+        car.traffic = false;
+        car.seats[0] = id;
+        broadcast(currentRoom, { t: 'car', a: 'jack', c: car.c, s: 0, id, x: car.x, z: car.z, yaw: car.yaw, v: car.v, ej });
+        return;
+      }
       if (m.a === 'enter') {
         if (me.dead) return;
         if (findSeatOf(cars, id)) return;
         const car = cars.get(String(m.c));
-        if (!car) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (!car || car.traffic) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         cleanSeats(currentRoom, car);
         if (Math.hypot(me.x - car.x, me.z - car.z) > MAX_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         let seat = Number.isInteger(m.s) && m.s >= 0 && m.s < car.seats.length && car.seats[m.s] === null ? m.s : car.seats.indexOf(null);
