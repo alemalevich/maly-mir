@@ -68,20 +68,29 @@ function getCars(name) {
   if (!roomCars.has(name)) {
     const m = new Map();
     for (const d of CAR_DEFS) {
-      m.set(d.c, { c: d.c, type: d.type, pool: false, traffic: false, v: 0, x: d.x, z: d.z, yaw: d.yaw, seats: new Array(d.seats).fill(null) });
+      m.set(d.c, { c: d.c, type: d.type, pool: false, traffic: false, hp: 100, ex: 0, v: 0, x: d.x, z: d.z, yaw: d.yaw, seats: new Array(d.seats).fill(null) });
     }
     for (let i = 0; i < TRAFFIC_COUNT; i++) {
-      m.set('tr' + i, { c: 'tr' + i, type: 'sedan', pool: true, traffic: true, idx: i, v: 0, x: 0, z: 0, yaw: 0, seats: trafficSeats(i) });
+      m.set('tr' + i, { c: 'tr' + i, type: 'sedan', pool: true, traffic: true, hp: 100, ex: 0, idx: i, v: 0, x: 0, z: 0, yaw: 0, seats: trafficSeats(i) });
     }
     roomCars.set(name, m);
   }
   return roomCars.get(name);
 }
 function carsSnapshot(name) {
-  return [...getCars(name).values()].map(car => ({
+  return [...getCars(name).values()].map(refreshCar).map(car => ({
     c: car.c, type: car.type, x: car.x, z: car.z, yaw: car.yaw, seats: car.seats.slice(),
-    tr: car.traffic ? 1 : 0, v: car.v || 0
+    tr: car.traffic ? 1 : 0, v: car.v || 0,
+    hp: car.hp == null ? 100 : car.hp, ex: isWreck(car) ? 1 : 0
   }));
+}
+// взорванная машина: остов, пока её не вернут в трафик (пул) / 90 с (личные)
+function isWreck(car) { return !!car.ex && (car.pool || Date.now() - car.ex < 90000); }
+// v25.1: личная машина через 90 с после взрыва чинится на клиентах — сервер тоже должен забыть hp=0,
+// иначе любое следующее 'vhp' (min(0, …) = 0) мгновенно взрывало отремонтированную машину у всех
+function refreshCar(car) {
+  if (car.ex && !car.pool && Date.now() - car.ex >= 90000) { car.ex = 0; car.hp = 100; }
+  return car;
 }
 function cleanSeats(room, car) {
   for (let i = 0; i < car.seats.length; i++) {
@@ -322,6 +331,26 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // v25: здоровье и взрыв машин. Любой игрок сообщает о своих повреждениях, сервер хранит минимум hp и ретранслирует
+    if (m.t === 'vhp') {
+      const car = getCars(roomName).get(String(m.c));
+      if (!car) return;
+      refreshCar(car);
+      car.hp = Math.min(car.hp == null ? 100 : car.hp, clampNum(m.hp, 0, 100, 100));
+      broadcast(currentRoom, { t: 'vhp', c: car.c, hp: car.hp }, id);
+      return;
+    }
+    if (m.t === 'vexp') {
+      const car = getCars(roomName).get(String(m.c));
+      if (!car) return;
+      refreshCar(car);
+      if (isWreck(car)) return;
+      car.hp = 0; car.ex = Date.now();
+      if (car.traffic) { car.traffic = false; car.seats = car.seats.map(x => (x === 'npc' ? null : x)); }   // водители вылетели
+      broadcast(currentRoom, { t: 'vexp', c: car.c }, id);
+      return;
+    }
+
     // NPC вытащил игрока из машины (только от хоста): освобождаем место, все получат обычный 'exit'
     if (m.t === 'npckick') {
       if (roomHost.get(roomName) !== id) return;
@@ -333,12 +362,23 @@ wss.on('connection', (ws) => {
 
     // хост возвращает брошенную угнанную машину обратно в трафик (в новом месте, вне видимости)
     if (m.t === 'tcar') {
-      if (roomHost.get(roomName) !== id || m.a !== 'recycle') return;
+      if (roomHost.get(roomName) !== id) return;
+      if (m.a === 'abandon') {   // водители бросили разбитую/горящую машину
+        const car = getCars(roomName).get(String(m.c));
+        if (!car || !car.pool || !car.traffic) return;
+        car.traffic = false;
+        car.seats = car.seats.map(x => (x === 'npc' ? null : x));
+        car.v = 0;
+        broadcast(currentRoom, { t: 'car', a: 'abandon', c: car.c }, id);
+        return;
+      }
+      if (m.a !== 'recycle') return;
       const car = getCars(roomName).get(String(m.c));
       if (!car || !car.pool || car.traffic) return;
       cleanSeats(currentRoom, car);
       if (car.seats.some(s => s !== null)) return;
       car.traffic = true;
+      car.hp = 100; car.ex = 0;
       car.seats = trafficSeats(car.idx);
       car.x = clampNum(m.x, -120, 120, car.x);
       car.z = clampNum(m.z, -120, 120, car.z);
@@ -369,7 +409,7 @@ wss.on('connection', (ws) => {
         if (me.dead) return;
         if (findSeatOf(cars, id)) return;
         const car = cars.get(String(m.c));
-        if (!car || car.traffic) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
+        if (!car || car.traffic || isWreck(car)) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         cleanSeats(currentRoom, car);
         if (Math.hypot(me.x - car.x, me.z - car.z) > MAX_ENTER_DIST) { ws.send(JSON.stringify({ t: 'car', a: 'deny' })); return; }
         let seat = Number.isInteger(m.s) && m.s >= 0 && m.s < car.seats.length && car.seats[m.s] === null ? m.s : car.seats.indexOf(null);
