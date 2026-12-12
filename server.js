@@ -442,13 +442,21 @@ wss.on('connection', (ws) => {
       if (me.dead) return;
       const cars = getCars(roomName);
       const car = cars.get(String(m.c));
-      if (!car || car.seats[0] !== id) return;
+      if (!car) return;
+      const driven = car.seats[0] === id;
+      // v25.7: пустую машину (без водителя) можно толкнуть — позу присылает тот, кто в неё врезался.
+      // Сервер хранит эту позу (нужна для проверки посадки) и ограничивает скачок за одно сообщение.
+      if (!driven) {
+        refreshCar(car);
+        if (car.traffic || car.seats[0] !== null || isWreck(car)) return;
+        if (Math.hypot(clampNum(m.x, -108, 108, car.x) - car.x, clampNum(m.z, -108, 108, car.z) - car.z) > 12) return;
+      }
       car.x = clampNum(m.x, -108, 108, car.x);
       car.z = clampNum(m.z, -108, 108, car.z);
       car.yaw = clampNum(m.y, -1000, 1000, car.yaw);
       broadcast(currentRoom, {
         t: 'cs', c: car.c, id, x: car.x, z: car.z, y: car.yaw,
-        v: clampNum(m.v, -40, 40), st: clampNum(m.st, -1, 1)
+        v: clampNum(m.v, -40, 40), st: clampNum(m.st, -1, 1), p: driven ? 0 : 1
       }, id);
       return;
     }
