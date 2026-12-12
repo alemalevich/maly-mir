@@ -20,7 +20,7 @@
   ║ 6. Если у проекта есть server.js / package.json с полем version — синхронизируй тоже. ║
   ╚══════════════════════════════════════════════════════════════════════════════════════╝
 -->
-<title>Маленький 3D-мир v25.5</title>
+<title>Маленький 3D-мир v25.6</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -232,6 +232,10 @@ import * as THREE from 'three';
 //  • Пиши по-русски, для игрока, без технического жаргона. Старые записи не удалять.
 // =========================================================
 const CHANGELOG = [
+  { v: 'v25.6', date: '2026-12-12', title: 'Исправления: респавн и сохранения', items: [
+    'Исправлено: после гибели от собственной ракеты или взрыва машины в онлайне нельзя было переродиться',
+    'Исправлено: если один профиль открыт в двух вкладках, устаревшая вкладка больше не затирает прогресс другой при закрытии'
+  ] },
   { v: 'v25.5', date: '2026-12-12', title: 'Схема управления авто сохраняется', items: [
     'Выбранная схема управления авто на телефоне теперь сохраняется в профиле героя и подхватывается при следующем запуске'
   ] },
@@ -2646,6 +2650,8 @@ function takePlayerDamage(dmg, dx = 0, dz = 0, reason = 'Вы получили �
   spawnBlood(player.pos.x, 1.35, player.pos.z, dx, dz, 7);
 
   if (player.hp <= 0) {
+    // сервер не знает про самоурон (своя ракета, взрыв машины): без этого он считает игрока живым и игнорирует 'respawn'
+    if (myId) netSend({ t: 'hit', target: myId, dmg: 100 });
     killLocalPlayer(reason);
   }
 }
@@ -4998,7 +5004,7 @@ function writeStore(st) {
 }
 
 // ---------- автосохранение активного профиля ----------
-let profLastJson = '';
+let profLastJson = '', profLastSnap = null;
 function snapshotProfile() {
   return {
     name: myName || 'Игрок',
@@ -5012,14 +5018,18 @@ function snapshotProfile() {
 function saveActive(force = false) {
   if (!activeId) return;
   const snap = snapshotProfile(), js = JSON.stringify(snap);
-  if (!force && js === profLastJson) return;
+  // v25.6: если эта вкладка ничего не меняла — не пишем (иначе устаревшая вкладка при закрытии затирала прогресс другой вкладки)
+  if (js === profLastJson) return;
   const st = readStore();
   const i = st.list.findIndex(p => p.id === activeId);
   if (i < 0) return;
-  st.list[i] = Object.assign({}, st.list[i], snap, { updated: Date.now() });
+  // пишем только поля, изменённые именно в этой вкладке
+  const ch = {};
+  for (const k of Object.keys(snap)) if (!profLastSnap || JSON.stringify(snap[k]) !== JSON.stringify(profLastSnap[k])) ch[k] = snap[k];
+  st.list[i] = Object.assign({}, st.list[i], ch, { updated: Date.now() });
   st.last = activeId;
   writeStore(st);
-  profLastJson = js;
+  profLastJson = js; profLastSnap = snap;
 }
 // вызывается из смены ника и из магазина одежды
 function profileOnNickChange() { saveActive(true); }
@@ -5273,7 +5283,7 @@ function startProfile(p) {
   fpGun.clear(); tpGun.clear();
   if (p.inv.current) equip(p.inv.current); else updateWHud();
 
-  profLastJson = JSON.stringify(snapshotProfile());
+  profLastSnap = snapshotProfile(); profLastJson = JSON.stringify(profLastSnap);
   const st = readStore(); st.last = p.id; writeStore(st);
 
   menuOpen = false;
