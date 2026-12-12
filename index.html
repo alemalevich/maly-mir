@@ -20,7 +20,7 @@
   ║ 6. Если у проекта есть server.js / package.json с полем version — синхронизируй тоже. ║
   ╚══════════════════════════════════════════════════════════════════════════════════════╝
 -->
-<title>Маленький 3D-мир v25.6</title>
+<title>Маленький 3D-мир v25.7</title>
 <style>
   *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd5f2;font-family:Arial,sans-serif;touch-action:none}
   canvas{display:block}
@@ -232,6 +232,9 @@ import * as THREE from 'three';
 //  • Пиши по-русски, для игрока, без технического жаргона. Старые записи не удалять.
 // =========================================================
 const CHANGELOG = [
+  { v: 'v25.7', date: '2026-12-12', title: 'Пустые машины отбрасывает', items: [
+    'Исправлено: машина без водителя при столкновении теперь откатывается и разворачивается, а не стоит как вкопанная (для онлайна нужен обновлённый server.js)'
+  ] },
   { v: 'v25.6', date: '2026-12-12', title: 'Исправления: респавн и сохранения', items: [
     'Исправлено: после гибели от собственной ракеты или взрыва машины в онлайне нельзя было переродиться',
     'Исправлено: если один профиль открыт в двух вкладках, устаревшая вкладка больше не затирает прогресс другой при закрытии'
@@ -5630,6 +5633,7 @@ class Vehicle {
     // v25: скрытое здоровье (игроку НЕ показывается), стадии: 0 цела · 1 дымит · 2 горит · 3 взрыв
     this.hp = 100; this.stage = 0; this.exploded = false; this.free = false; this.freeT = 0;
     this.hitCd = 0; this.vcCd = 0; this.fxT = 0; this.wreckT = 0; this.spin = 0; this.sentStage = 0; this.sentT = 0;
+    this.pushOwnT = 0; this.pushNetT = -10;   // v25.7: пока pushOwnT > времени — я двигаю эту пустую машину; pushNetT — когда последний раз прислали её позу
     this.home = { x, z, yaw };
     this.box = null;
     this.wheels = [];
@@ -5670,7 +5674,7 @@ class Vehicle {
 
   setPose(x, z, yaw) {
     this.x = this.tx = x; this.z = this.tz = z; this.yaw = this.tyaw = yaw;
-    this.vx = this.vz = this.vf = this.tv = 0; this.yawVel = 0;
+    this.vx = this.vz = this.vf = this.tv = 0; this.yawVel = 0; this.pushOwnT = 0; this.spin = 0;
     this.dropBox();
   }
 
@@ -5976,8 +5980,10 @@ function vehAtPoint(x, y, z) {
 }
 
 // ---------- физика столкновений машин ----------
-function vehIsDyn(v) { return !v.exploded && ((v === myVeh && mySeat === 0) || v.isAI || (v.seats[0] !== null && v.seats[0] !== 'me' && v.seats[0] !== 'npc')); }
-function vehOwned(v) { return (v === myVeh && mySeat === 0) || (v.isAI && isNpcHost()); }
+// v25.7: пустую машину (без водителя) можно сдвинуть ударом: она становится «динамической» и катится по инерции
+function vehIsPush(v) { return !v.exploded && !v.isAI && v.seats[0] === null && !v.seats.includes('me'); }
+function vehIsDyn(v) { return !v.exploded && ((v === myVeh && mySeat === 0) || v.isAI || (v.seats[0] !== null && v.seats[0] !== 'me' && v.seats[0] !== 'npc') || vehIsPush(v)); }
+function vehOwned(v) { return (v === myVeh && mySeat === 0) || (v.isAI && isNpcHost()) || (v.pushOwnT > clock.elapsedTime && vehIsPush(v)); }
 function vehRail(v) { return v.isAI && !v.free && !!v.ai; }
 function vehVel(v, owned) {
   if (owned && !vehRail(v)) return [v.vx, v.vz];
@@ -6008,10 +6014,17 @@ function vehCollisions(dt, elapsed) {
   const dyn = [];
   for (const v of vehicles.values()) if (vehIsDyn(v)) dyn.push(v);
   for (let i = 0; i < dyn.length; i++) for (let j = i + 1; j < dyn.length; j++) {
-    const a = dyn[i], b = dyn[j], oa = vehOwned(a), ob = vehOwned(b);
+    const a = dyn[i], b = dyn[j];
+    let oa = vehOwned(a), ob = vehOwned(b);
+    // пустая машина, в которую врезалась моя (или катящаяся по моей физике), двигается у меня; машины трафика на рельсах её не толкают
+    const pushA = vehIsPush(a) && !oa && ob && !vehRail(b), pushB = vehIsPush(b) && !ob && oa && !vehRail(a);
+    if (pushA) oa = true;
+    if (pushB) ob = true;
     if (!oa && !ob) continue;
     const m = vehSat(a, b);
     if (!m) continue;
+    if (pushA) a.pushOwnT = elapsed + 0.8;
+    if (pushB) b.pushOwnT = elapsed + 0.8;
     const va = vehVel(a, oa), vb = vehVel(b, ob);
     const vn = (va[0] - vb[0]) * m.nx + (va[1] - vb[1]) * m.nz;   // >0 — сближаются
     const railA = vehRail(a), railB = vehRail(b);
@@ -6019,7 +6032,10 @@ function vehCollisions(dt, elapsed) {
     // машина трафика, в которую врезались, слетает с рельс и дальше едет по физике
     if (oa && railA && hard) { trGoFree(a, va[0], va[1]); }
     if (ob && railB && hard) { trGoFree(b, vb[0], vb[1]); }
-    const stA = oa && !vehRail(a), stB = ob && !vehRail(b);   // кого можно двигать
+    let stA = oa && !vehRail(a), stB = ob && !vehRail(b);   // кого можно двигать
+    // пустая машина упёрта в стену/здание — не двигаем её, наша отскакивает
+    if (pushB && stB && b.hits(b.x + m.nx * m.d, b.z + m.nz * m.d, b.yaw)) stB = false;
+    if (pushA && stA && a.hits(a.x - m.nx * m.d, a.z - m.nz * m.d, a.yaw)) stA = false;
     // вытолкнуть из пересечения
     const both = stA && stB;
     const ka = stA ? (both ? 0.5 : (ob && !stB ? 1 : 0.9)) : 0, kb = stB ? (both ? 0.5 : (oa && !stA ? 1 : 0.9)) : 0;
@@ -6027,16 +6043,17 @@ function vehCollisions(dt, elapsed) {
     if (kb) { b.x += m.nx * m.d * kb; b.z += m.nz * m.d * kb; }
     if (vn > 0) {
       const j2 = (1 + VEH_BOUNCE) * vn / 2;
+      const jA = pushB && !stB ? j2 * 2 : j2, jB = pushA && !stA ? j2 * 2 : j2;   // упёртая пустая машина — как стена
       const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
       if (stA) {
-        vehSetVel(a, va[0] - j2 * m.nx, va[1] - j2 * m.nz);
+        vehSetVel(a, va[0] - jA * m.nx, va[1] - jA * m.nz);
         const rx = cx - a.x, rz = cz - a.z;
-        a.spin = Math.max(-4, Math.min(4, a.spin + (rz * -j2 * m.nx - rx * -j2 * m.nz) * 0.35));
+        a.spin = Math.max(-4, Math.min(4, a.spin + (rz * -jA * m.nx - rx * -jA * m.nz) * 0.35));
       }
       if (stB) {
-        vehSetVel(b, vb[0] + j2 * m.nx, vb[1] + j2 * m.nz);
+        vehSetVel(b, vb[0] + jB * m.nx, vb[1] + jB * m.nz);
         const rx = cx - b.x, rz = cz - b.z;
-        b.spin = Math.max(-4, Math.min(4, b.spin + (rz * j2 * m.nx - rx * j2 * m.nz) * 0.35));
+        b.spin = Math.max(-4, Math.min(4, b.spin + (rz * jB * m.nx - rx * jB * m.nz) * 0.35));
       }
       const dmg = Math.max(0, vn - 2.2) * VEH_CRASH_DMG;
       if (dmg > 0) {
@@ -6378,7 +6395,13 @@ function handleCarMsg(m) {
 }
 function handleCarState(m) {
   const v = vehicles.get(m.c);
-  if (!v || v.seats[0] !== m.id) return;
+  if (!v) return;
+  if (m.p) {   // v25.7: позу пустой машины прислал тот, кто её толкнул
+    if (v.seats[0] !== null || v.exploded || v.pushOwnT > clock.elapsedTime) return;
+    v.tx = m.x; v.tz = m.z; v.tyaw = m.y; v.tv = m.v || 0; v.tst = 0; v.pushNetT = clock.elapsedTime;
+    return;
+  }
+  if (v.seats[0] !== m.id) return;
   v.tx = m.x; v.tz = m.z; v.tyaw = m.y; v.tv = m.v || 0; v.tst = m.st || 0;
 }
 function carOnDisconnect() {
@@ -6515,13 +6538,28 @@ function updateMySeat(dt) {
   }
 }
 
+// v25.7: катящаяся пустая машина (физика — у того, кто в неё врезался; позу получают остальные через 'cs')
+function vehPushSend(v) { netSend({ t: 'cs', c: v.id, x: +v.x.toFixed(2), z: +v.z.toFixed(2), y: +v.yaw.toFixed(3), v: +v.vf.toFixed(2), st: 0 }); }
+function vehPushStep(v, dt, elapsed) {
+  v.step(dt, 0, 0, false);
+  v.hb = false;
+  if (Math.hypot(v.vx, v.vz) > 0.15 || Math.abs(v.spin) > 0.1) v.pushOwnT = Math.max(v.pushOwnT, elapsed + 0.25);
+  v.netT -= dt;
+  if (v.netT <= 0) { v.netT = 0.05; vehPushSend(v); }
+}
+function vehPushEnd(v) {
+  v.pushOwnT = 0; v.vx = v.vz = v.vf = 0; v.spin = 0;
+  vehPushSend(v);   // финальная поза
+}
 function updateCar(dt, elapsed) {
   trUpdate(dt, elapsed);   // трафик: ИИ (хост), NPC в салоне, светофоры
   for (const v of vehicles.values()) {
     if (v === myVeh && mySeat === 0) driveLocal(v, dt, elapsed);
     else if (v.isAI) { if (!isNpcHost()) v.followNet(dt); }          // хост ведёт машину в trUpdate
     else if (v.seats[0] !== null && v.seats[0] !== 'me') v.followNet(dt);
-    else v.parkedStep(dt);
+    else if (v.pushOwnT > elapsed && !v.exploded) vehPushStep(v, dt, elapsed);       // v25.7: пустую машину толкнули — катится по инерции у меня
+    else if (elapsed - v.pushNetT < 0.5) v.followNet(dt);              // её катит другой игрок
+    else { if (v.pushOwnT > 0) vehPushEnd(v); v.parkedStep(dt); }
     v.syncBox();
     v.updateVisual(dt);
   }
